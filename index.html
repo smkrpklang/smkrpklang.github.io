@@ -279,11 +279,7 @@ select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;bord
         <small>Ada gambar orang lain? Gerak ke <b>Ketat</b>. Gambar sendiri tercicir? Gerak ke <b>Longgar</b>.</small>
       </div>
       <div id="galeriSemua"></div>
-      <div style="height:84px"></div>
-      <button id="btnSemua" class="fab">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
-        <span id="lblSemua">Muat turun semua</span>
-      </button>
+      <div style="height:24px"></div>
     </div>
     <div id="sayaMencari" class="kosong hide" role="status" aria-live="polite">
       <div class="pusing" aria-hidden="true"></div>
@@ -847,10 +843,10 @@ function renderSaya() {
     $('sayaAda').classList.add('hide'); $('sayaKosong').classList.remove('hide');
     $('kosongTajuk').textContent = saya ? 'Tiada gambar dijumpai' : 'Belum ada gambar';
     $('kosongTeks').textContent = saya ? 'Cuba selfie semula di tempat terang, atau longgarkan padanan.' : 'Buat selfie dahulu dan semua gambar anda akan muncul di sini.';
-    if (saya) { $('sayaAda').classList.remove('hide'); $('galeriSemua').innerHTML = ''; $('chips').innerHTML = ''; $('btnSemua').classList.add('hide'); }
+    if (saya) { $('sayaAda').classList.remove('hide'); $('galeriSemua').innerHTML = ''; $('chips').innerHTML = ''; }
     return;
   }
-  $('sayaKosong').classList.add('hide'); $('sayaAda').classList.remove('hide'); $('btnSemua').classList.remove('hide');
+  $('sayaKosong').classList.add('hide'); $('sayaAda').classList.remove('hide');
   const majlis = {};
   semua.forEach(x => majlis[x.majlis] = (majlis[x.majlis] || 0) + 1);
   const tarikh = new Date(saya.masa).toLocaleDateString('ms-MY', { day: 'numeric', month: 'short' });
@@ -1031,27 +1027,6 @@ function bantuanIos(f) {
   $('lImg').decode().then(() => { lDim = [$('lImg').naturalWidth, $('lImg').naturalHeight]; ukurLihat(); }).catch(() => {});
   toast('Tekan lama pada gambar, kemudian pilih "Save to Photos".');
 }
-$('btnSemua').onclick = async () => {
-  const list = senaraiTapis();
-  if (!list.length || $('btnSemua').disabled) return;
-  $('btnSemua').disabled = true;
-  const fail = [];
-  try {
-    let siap = 0, seterus = 0;
-    $('lblSemua').textContent = `Menyediakan 0 / ${list.length}…`;
-    const pekerja = async () => {
-      while (seterus < list.length) {
-        const i = seterus++;
-        const f = await ambilBlob(list[i].id);
-        fail[i] = await salinanBaru(f.blob, f.nama);
-        $('lblSemua').textContent = `Menyediakan ${++siap} / ${list.length}…`;
-      }
-    };
-    await Promise.all([pekerja(), pekerja(), pekerja()]);
-    tunjukSedia(fail);
-  } catch (e) { toast('Gagal: ' + e.message); }
-  $('btnSemua').disabled = false; $('lblSemua').textContent = 'Muat turun semua';
-};
 
 /* ================= PAPARAN PENUH ================= */
 let lIdx = 0, lSemasa = null, lZoom = false;
@@ -1325,10 +1300,10 @@ function jemputPasang() {
   try { sessionStorage.setItem('smkrp_jemput_sesi', '1'); } catch (e) {}
   setTimeout(() => {
     if (!$('lihat').classList.contains('hide') || !$('kamera').classList.contains('hide')) return;
-    $('jemputPasang').classList.remove('hide'); $('btnSemua').style.visibility = 'hidden';
+    $('jemputPasang').classList.remove('hide');
   }, 2500);
 }
-function tutupJemput() { $('jemputPasang').classList.add('hide'); $('btnSemua').style.visibility = ''; }
+function tutupJemput() { $('jemputPasang').classList.add('hide'); }
 $('jpNanti').onclick = () => { try { localStorage.setItem('smkrp_jemput_nanti', String(Date.now())); } catch (e) {} tutupJemput(); };
 $('jpCara').onclick = () => { tutupJemput(); bukaPanduan(); };
 addEventListener('appinstalled', tutupJemput);
@@ -1790,7 +1765,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.12.01-1', VERSI_NOTA = 'Paparan gambar penuh lebih lancar';
+const VERSI = '2026.12.01-2', VERSI_NOTA = 'Buang butang Muat turun semua';
 $('versiTeks').textContent = 'Versi ' + VERSI + ' · ' + VERSI_NOTA;
 let versiDitolak = '';
 async function semakVersi(manual) {
