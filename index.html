@@ -802,6 +802,30 @@ let tapis = 'Semua';
 let paparan = [];                              // senarai yang sedang dipapar (untuk paparan penuh)
 const thumbCache = new Map();
 // Had ingatan: simpan maksimum 900 thumbnail dalam memori (selebihnya kekal dalam simpanan telefon)
+/* Gambar terus dari Google Drive (folder dikongsi "Anyone with the link").
+   Setiap gambar dimuat sendiri oleh telefon → muncul satu-satu, tanpa beban Apps Script. */
+const urlTerus = (id, lebar) => 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(id) + '=w' + lebar;
+const folderAwam = new Map();          // folderId -> true (awam) | false (tidak awam) | Array (sedang diuji: senarai menunggu)
+const tidakAwam = { has: f => folderAwam.get(f) === false };
+// Pasang gambar terus. Folder belum diketahui: uji dengan SATU gambar dahulu, yang lain menunggu keputusan.
+function pasangTerus(img, id, folderId, gagal) {
+  const st = folderAwam.get(folderId);
+  if (st === false) return gagal();
+  if (Array.isArray(st)) { st.push([img, id, gagal]); return; }
+  const uji = st === undefined;
+  if (uji) folderAwam.set(folderId, []);
+  img.onload = () => {
+    img.onload = img.onerror = null;
+    img.classList.add('siap'); if (img.parentElement) img.parentElement.classList.add('ada');
+    if (uji) { const tunggu = folderAwam.get(folderId); folderAwam.set(folderId, true); (tunggu || []).forEach(([i, d, g]) => { if (!i.closest('#gGrid') || gDekat.has(d)) pasangTerus(i, d, folderId, g); }); }
+  };
+  img.onerror = () => {
+    img.onload = img.onerror = null; img.removeAttribute('src');
+    if (uji) { const tunggu = folderAwam.get(folderId); folderAwam.set(folderId, false); (tunggu || []).forEach(([, , g]) => g()); }
+    gagal();
+  };
+  img.src = urlTerus(id, 320);
+}
 function ingatThumb(id, u) {
   thumbCache.delete(id); thumbCache.set(id, u);
   while (thumbCache.size > 900) thumbCache.delete(thumbCache.keys().next().value);
@@ -1187,7 +1211,7 @@ function gAmbil() {
         if (r.majlis) { const pertama = !gMajlis; gMajlis = r.majlis; if (pertama) gLukisChips(); }
         gJumlah = r.jumlah;
         const nama = {}; (gMajlis || []).forEach(m => nama[m.id] = m.nama);
-        r.gambar.forEach(g => { if (!gAda.has(g.id)) { gAda.add(g.id); gStok.push({ id: g.id, nama: g.nama, majlis: nama[g.folderId] || '' }); } });
+        r.gambar.forEach(g => { if (!gAda.has(g.id)) { gAda.add(g.id); gStok.push({ id: g.id, nama: g.nama, majlis: nama[g.folderId] || '', f: g.folderId || '' }); } });
         gDiambil += r.gambar.length;
         if (!r.gambar.length) gJumlah = gDiambil;
         $('gInfo').textContent = gJumlah.toLocaleString() + ' gambar' + (gPilih === 'Semua' ? ` · ${(gMajlis || []).length} majlis` : '');
@@ -1212,7 +1236,7 @@ async function gIsi() {
   if (gStok.length) {
     const baru = gStok.splice(0, 30), mula = gItem.length;
     gItem.push(...baru);
-    $('gGrid').insertAdjacentHTML('beforeend', baru.map((x, k) => `<button data-gi="${mula + k}" aria-label="Lihat ${esc(x.nama)}"><img alt="" decoding="async" data-id="${esc(x.id)}">${hati.has(x.id) ? IKON_HATI : ''}</button>`).join(''));
+    $('gGrid').insertAdjacentHTML('beforeend', baru.map((x, k) => `<button data-gi="${mula + k}" aria-label="Lihat ${esc(x.nama)}"><img alt="" decoding="async" data-id="${esc(x.id)}" data-f="${esc(x.f || '')}">${hati.has(x.id) ? IKON_HATI : ''}</button>`).join(''));
     gPerhati([...$('gGrid').querySelectorAll('img')].slice(mula));
   }
   if (gStok.length < 40 && !gHabisServer()) gAmbil().then(() => { if (siri === gSiri && gHampirBawah()) gIsi(); });
@@ -1257,12 +1281,16 @@ const gIO = 'IntersectionObserver' in window ? new IntersectionObserver(en => {
     const im = e.target, id = im.dataset.id;
     if (e.isIntersecting) {
       gDekat.add(id);
+      if (im.getAttribute('src')) return;
+      const f = im.dataset.f;
+      if (f && !tidakAwam.has(f) && !thumbCache.get(id)) { pasangTerus(im, id, f, () => { if (gDekat.has(id)) gMinta(id); }); return; }
       let u = thumbCache.get(id);
       if (!u) { await bacaThumbTelefon([id]); u = thumbCache.get(id); }
       if (!gDekat.has(id)) return;
       if (u) tunjukThumb(id, u); else gMinta(id);
     } else {
       gDekat.delete(id);
+      im.onload = im.onerror = null;
       if (im.getAttribute('src')) { im.removeAttribute('src'); im.classList.remove('siap'); im.parentElement.classList.remove('ada'); }
     }
   });
