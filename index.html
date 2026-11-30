@@ -962,8 +962,13 @@ $('btnLupa').onclick = async () => {
 };
 
 /* ---------- Simpan ke galeri ---------- */
+// Muat turun guna saiz biasa (~1600px, ringan & laju). Saiz asal hanya jika Code.gs lama.
 async function ambilBlob(id) {
-  const g = await api('penuh', { id });
+  let g = penuhCache.get(id);
+  if (!g) {
+    try { g = await api('sederhana', { id }); }
+    catch (e) { if (!tiadaTindakan(e)) throw e; g = await api('penuh', { id }); }
+  }
   const b = await (await fetch(g.data)).blob();
   return { nama: g.nama, blob: b };
 }
@@ -973,12 +978,12 @@ async function salinanBaru(blob, nama) {
   const asas = 'SMKRP_' + String(nama).replace(/\.[^.]+$/, '');
   try {
     const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
-    const k = Math.min(1, 6000 / Math.max(bmp.width, bmp.height));
+    const k = Math.min(1, 2048 / Math.max(bmp.width, bmp.height));
     const c = document.createElement('canvas');
     c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
     if (bmp.close) bmp.close();
-    const out = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.95));
+    const out = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
     if (out) return new File([out], asas + '.jpg', { type: 'image/jpeg', lastModified: Date.now() });
   } catch (e) { console.warn(e); }
   return new File([blob], asas + '.jpg', { type: blob.type || 'image/jpeg', lastModified: Date.now() });
@@ -1024,11 +1029,17 @@ $('btnSemua').onclick = async () => {
   $('btnSemua').disabled = true;
   const fail = [];
   try {
-    for (let i = 0; i < list.length; i++) {
-      $('lblSemua').textContent = `Menyediakan ${i + 1} / ${list.length}…`;
-      const f = await ambilBlob(list[i].id);
-      fail.push(await salinanBaru(f.blob, f.nama));
-    }
+    let siap = 0, seterus = 0;
+    $('lblSemua').textContent = `Menyediakan 0 / ${list.length}…`;
+    const pekerja = async () => {
+      while (seterus < list.length) {
+        const i = seterus++;
+        const f = await ambilBlob(list[i].id);
+        fail[i] = await salinanBaru(f.blob, f.nama);
+        $('lblSemua').textContent = `Menyediakan ${++siap} / ${list.length}…`;
+      }
+    };
+    await Promise.all([pekerja(), pekerja(), pekerja()]);
     tunjukSedia(fail);
   } catch (e) { toast('Gagal: ' + e.message); }
   $('btnSemua').disabled = false; $('lblSemua').textContent = 'Muat turun semua';
@@ -1199,7 +1210,7 @@ function gPam() {
 }
 async function gKerja() {
   const part = [];
-  while (gQ.length && part.length < 10) {
+  while (gQ.length && part.length < 20) {
     const id = gQ.shift(); gDalamQ.delete(id);
     if (gDekat.has(id) && !thumbCache.get(id)) part.push(id);
   }
@@ -1471,6 +1482,8 @@ function tambahStrip(url, muka) {
   while (st.children.length > 12) st.lastChild.remove();
 }
 const kecilUrl = c => kecilkan(c, 160).toDataURL('image/jpeg', 0.7);
+// Thumbnail galeri dibuat terus oleh admin (guru tidak perlu tunggu Drive)
+const thumbUrl = c => kecilkan(c, 320).toDataURL('image/jpeg', 0.72);
 
 // Antara muka kemajuan bersama untuk imbas & upload
 function mulaProses(tajuk, jumlah) {
@@ -1526,11 +1539,12 @@ async function imbas(f) {
       if (im instanceof Error) throw im;
       const c = kecilkan(im, 1600);
       const faces = await kesanMuka(c);
-      kotak.push({ id: g.id, nama: g.nama, w: im.width, h: im.height, faces });
+      kotak.push({ id: g.id, nama: g.nama, w: im.width, h: im.height, faces, thumb: thumbUrl(c) });
       st.muka += faces.length; tambahStrip(kecilUrl(c), faces.length);
       if (kotak.length >= 10) hantar();
     } catch (e) { st.gagal++; console.warn(g.nama, e); }
     st.siap++; st.kemas();
+    await new Promise(r => setTimeout(r, 0));
   }
   hantar(); await simpanan;
   await tamatProses(st);
@@ -1576,18 +1590,19 @@ async function uploadFail(files) {
     if (henti) break;
     try {
       const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-      const besar = kecilkan(bmp, 2048);
+      const besar = kecilkan(bmp, 1600);
       if (bmp.close) bmp.close();
-      const faces = await kesanMuka(kecilkan(besar, 1600));
+      const faces = await kesanMuka(besar);
       const blob = await new Promise(r => besar.toBlob(r, 'image/jpeg', 0.85));
-      const data = await keBase64(blob), pratonton = kecilUrl(besar);
-      const kerja = api('uploadGambar', { token, folderId, nama: file.name.replace(/\.[^.]+$/, '') + '.jpg', data, w: besar.width, h: besar.height, faces })
+      const data = await keBase64(blob), pratonton = kecilUrl(besar), thumb = thumbUrl(besar);
+      const kerja = api('uploadGambar', { token, folderId, nama: file.name.replace(/\.[^.]+$/, '') + '.jpg', data, w: besar.width, h: besar.height, faces, thumb })
         .then(() => { st.muka += faces.length; tambahStrip(pratonton, faces.length); siapSet.add(kunciF(file)); simpan(UP_SIAP, [...siapSet].slice(-20000)); })
         .catch(e => { st.gagal++; console.warn(file.name, e); })
         .finally(() => { st.siap++; st.kemas(); hantaran.delete(kerja); });
       hantaran.add(kerja);
     } catch (e) { st.gagal++; st.siap++; st.kemas(); console.warn(file.name, e); }
     while (hantaran.size >= 3) await Promise.race(hantaran);
+    await new Promise(r => setTimeout(r, 0));
   }
   await Promise.all(hantaran);
   await tamatProses(st);
@@ -1726,7 +1741,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.11.30-12', VERSI_NOTA = 'Admin: tarikh majlis & senarai boleh skrol';
+const VERSI = '2026.11.30-13', VERSI_NOTA = 'Muat turun 3x lebih laju, galeri muat awal, upload lebih ringan';
 $('versiTeks').textContent = 'Versi ' + VERSI + ' · ' + VERSI_NOTA;
 let versiDitolak = '';
 async function semakVersi(manual) {
@@ -1791,6 +1806,8 @@ $('pSalin').onclick = async () => {
 addEventListener('appinstalled', () => { $('btnPasangAtas').classList.add('hide'); $('kadPasang').classList.add('hide'); });
 
 /* ================= MULA ================= */
+// Muat awal halaman pertama Galeri di belakang tabir, supaya tab Galeri terus keluar
+setTimeout(() => { if (!gMajlis && !gAmbilJanji && navigator.onLine) gAmbil().then(() => { if (location.hash === '#galeri') gIsi(); }).catch(() => {}); }, 2500);
 setTimeout(async () => {
   try {
     const c = await caches.open(THUMB_SIMPAN), k = await c.keys();
