@@ -291,8 +291,9 @@ select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;bord
     <div class="chips" id="gChips"></div>
     <div id="gGrid" class="galeri rata"></div>
     <div id="gKosong" class="kosong hide"><h2 id="gKosongTajuk">Memuatkan…</h2><p class="mut" id="gKosongTeks"></p></div>
-    <div style="padding:12px 16px"><button id="gLagi" class="btn alt penuh hide">Muat lagi</button></div>
     <div id="gHujung" style="height:1px"></div>
+    <div id="gMuatBawah" class="mut hide" role="status" style="display:flex;align-items:center;justify-content:center;gap:10px;padding:18px 16px;font-size:14px"><div class="pusing" style="width:22px;height:22px;margin:0;border-width:3px" aria-hidden="true"></div>Memuatkan lagi gambar…</div>
+    <p id="gTamat" class="mut hide" style="text-align:center;font-size:13px;padding:14px 16px">Semua gambar telah dipaparkan</p>
   </section>
 
   <!-- ========== TENTANG ========== -->
@@ -1049,14 +1050,15 @@ addEventListener('keydown', e => {
 });
 
 /* ================= GALERI (semua gambar) ================= */
-let gMajlis = null, gPilih = 'Semua', gItem = [], gJumlah = 0, gJalan = false, gSiri = 0;
+// Senarai diambil dari server 100 sekali (simpan dalam "stok"), dipapar 30 sekali bila skrol.
+let gMajlis = null, gPilih = 'Semua', gItem = [], gStok = [], gDiambil = 0, gJumlah = 0, gAmbilJanji = null, gSiri = 0;
 const IKON_HATI = '<svg class="hati" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>';
 function gStatus(tajuk, teks) {
   $('gKosong').classList.toggle('hide', !tajuk);
   $('gKosongTajuk').textContent = tajuk || ''; $('gKosongTeks').textContent = teks || '';
 }
 async function bukaGaleriAwam() {
-  if (gMajlis) return;                 // sudah dimuat: kekalkan kedudukan
+  if (gMajlis) { gIsi(); return; }    // sudah dimuat: kekalkan kedudukan
   await gTukar('Semua');
 }
 function gLukisChips() {
@@ -1066,34 +1068,60 @@ function gLukisChips() {
   $('gChips').innerHTML = pil.map(([id, n, c]) => `<button class="${id === gPilih ? 'on' : ''}" data-g="${esc(id)}">${esc(n)} · ${c}</button>`).join('');
 }
 async function gTukar(id) {
-  gPilih = id; gItem = []; gJumlah = 0; gSiri++;
-  $('gGrid').innerHTML = ''; $('gLagi').classList.add('hide');
+  gPilih = id; gItem = []; gStok = []; gDiambil = 0; gJumlah = 0; gAmbilJanji = null; gSiri++;
+  $('gGrid').innerHTML = ''; $('gTamat').classList.add('hide'); $('gMuatBawah').classList.add('hide');
   gLukisChips();
   gStatus('Memuatkan gambar…', '');
-  await gMuatLagi();
+  await gAmbil();
+  gIsi();
 }
-async function gMuatLagi() {
-  if (gJalan) return;
-  if (gItem.length && gItem.length >= gJumlah) return;
-  gJalan = true; const siri = gSiri;
-  $('gLagi').disabled = true;
-  try {
-    const r = await api('galeri', { folderId: gPilih === 'Semua' ? '' : gPilih, mula: gItem.length, had: 60 });
-    if (siri !== gSiri) return;
-    if (r.majlis) { const pertama = !gMajlis; gMajlis = r.majlis; if (pertama) gLukisChips(); }
-    gJumlah = r.jumlah;
-    const nama = {}; (gMajlis || []).forEach(m => nama[m.id] = m.nama);
-    const baru = r.gambar.map(g => ({ id: g.id, nama: g.nama, majlis: nama[g.folderId] || '' }));
-    const mula = gItem.length; gItem.push(...baru);
+const gHabisServer = () => gJumlah && gDiambil >= gJumlah;
+// Ambil 100 gambar seterusnya dari server (sekali jalan sahaja pada satu masa)
+function gAmbil() {
+  if (gAmbilJanji || (gDiambil && gHabisServer())) return gAmbilJanji || Promise.resolve();
+  const siri = gSiri;
+  gAmbilJanji = (async () => {
+    for (let cuba = 0; cuba < 3; cuba++) {
+      try {
+        const r = await api('galeri', { folderId: gPilih === 'Semua' ? '' : gPilih, mula: gDiambil, had: 100 });
+        if (siri !== gSiri) return;
+        if (r.majlis) { const pertama = !gMajlis; gMajlis = r.majlis; if (pertama) gLukisChips(); }
+        gJumlah = r.jumlah;
+        const nama = {}; (gMajlis || []).forEach(m => nama[m.id] = m.nama);
+        gStok.push(...r.gambar.map(g => ({ id: g.id, nama: g.nama, majlis: nama[g.folderId] || '' })));
+        gDiambil += r.gambar.length;
+        if (!r.gambar.length) gJumlah = gDiambil;
+        $('gInfo').textContent = gJumlah.toLocaleString() + ' gambar' + (gPilih === 'Semua' ? ` · ${(gMajlis || []).length} majlis` : '');
+        gStatus(gJumlah ? '' : 'Belum ada gambar', gJumlah ? '' : 'Gambar akan muncul di sini selepas admin menambahnya.');
+        return;
+      } catch (e) {
+        if (siri !== gSiri) return;
+        if (cuba === 2) {
+          if (!gItem.length) gStatus('Galeri gagal dimuatkan', /Tindakan|action|tidak dikenali/i.test(e.message) ? 'Apps Script perlu dikemas kini (tambah tindakan "galeri").' : e.message);
+          else toast('Sambungan terganggu. Skrol semula untuk cuba lagi.');
+        } else await new Promise(r => setTimeout(r, 1500));
+      }
+    }
+  })().finally(() => { if (siri === gSiri) gAmbilJanji = null; });
+  return gAmbilJanji;
+}
+const gHampirBawah = () => $('gHujung').getBoundingClientRect().top < innerHeight + 1200;
+// Papar 30 gambar lagi dari stok; ambil dari server lebih awal supaya tak perlu tunggu
+async function gIsi() {
+  if (location.hash !== '#galeri') return;
+  const siri = gSiri;
+  if (gStok.length) {
+    const baru = gStok.splice(0, 30), mula = gItem.length;
+    gItem.push(...baru);
     $('gGrid').insertAdjacentHTML('beforeend', baru.map((x, k) => `<button data-gi="${mula + k}" aria-label="Lihat ${esc(x.nama)}"><img alt="" data-id="${esc(x.id)}">${hati.has(x.id) ? IKON_HATI : ''}</button>`).join(''));
-    $('gInfo').textContent = gJumlah.toLocaleString() + ' gambar' + (gPilih === 'Semua' ? ` · ${(gMajlis || []).length} majlis` : '');
-    gStatus(gJumlah ? '' : 'Belum ada gambar', gJumlah ? '' : 'Gambar akan muncul di sini selepas admin menambahnya.');
-    $('gLagi').classList.toggle('hide', gItem.length >= gJumlah);
     gMuatThumb(baru.map(x => x.id));
-  } catch (e) {
-    if (siri === gSiri && !gItem.length) gStatus('Galeri gagal dimuatkan', /Tindakan|action|tidak dikenali/i.test(e.message) ? 'Apps Script perlu dikemas kini (tambah tindakan "galeri").' : e.message);
-    else toast('Gagal memuat: ' + e.message);
-  } finally { gJalan = false; $('gLagi').disabled = false; }
+  }
+  if (gStok.length < 40 && !gHabisServer()) gAmbil().then(() => { if (siri === gSiri && gHampirBawah()) gIsi(); });
+  const tunggu = !gStok.length && !gHabisServer();
+  $('gMuatBawah').classList.toggle('hide', !tunggu || !gItem.length);
+  $('gTamat').classList.toggle('hide', !(gItem.length && !gStok.length && gHabisServer()));
+  // Skrin besar / skrol laju: terus isi sampai lepas bawah skrin
+  if (gStok.length && gHampirBawah()) requestAnimationFrame(() => { if (siri === gSiri) gIsi(); });
 }
 async function gMuatThumb(ids) {
   await bacaThumbTelefon(ids.filter(id => !thumbCache.has(id)));
@@ -1129,10 +1157,9 @@ function gKemasHati() {
 }
 $('gChips').onclick = e => { const b = e.target.closest('button[data-g]'); if (b && b.dataset.g !== gPilih) gTukar(b.dataset.g); };
 $('gGrid').onclick = e => { const b = e.target.closest('button[data-gi]'); if (b) { paparan = gItem; bukaLihat(+b.dataset.gi); } };
-$('gLagi').onclick = () => gMuatLagi();
-if ('IntersectionObserver' in window) new IntersectionObserver(en => {
-  if (en[0].isIntersecting && location.hash === '#galeri' && gItem.length && gItem.length < gJumlah) gMuatLagi();
-}, { rootMargin: '600px' }).observe($('gHujung'));
+if ('IntersectionObserver' in window) new IntersectionObserver(en => { if (en[0].isIntersecting && gItem.length) gIsi(); }, { rootMargin: '1200px' }).observe($('gHujung'));
+let gSkrolT = 0;
+addEventListener('scroll', () => { if (location.hash !== '#galeri' || gSkrolT) return; gSkrolT = setTimeout(() => { gSkrolT = 0; if (gItem.length && gHampirBawah()) gIsi(); }, 200); }, { passive: true });
 
 /* ================= ADMIN ================= */
 const simpanKekal = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
@@ -1569,7 +1596,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.11.30-3', VERSI_NOTA = 'Tab Galeri baharu';
+const VERSI = '2026.11.30-4', VERSI_NOTA = 'Galeri muat automatik bila skrol';
 $('versiTeks').textContent = 'Versi ' + VERSI + ' · ' + VERSI_NOTA;
 let versiDitolak = '';
 async function semakVersi(manual) {
