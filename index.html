@@ -153,6 +153,9 @@ select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;bord
 .astat div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
 .astat b{display:block;font:800 22px Outfit;color:var(--tajuk)}
 .folder{border-top:1px solid var(--line2);padding:12px 0}
+.senaraiFolder{max-height:62vh;overflow-y:auto;overscroll-behavior:contain;padding-right:4px;border-bottom:1px solid var(--line2)}
+.folder .tarikh{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--mut)}
+.folder .tarikh input{font:500 13px Inter;padding:6px 8px;border:1.5px solid var(--garis2);border-radius:8px;background:var(--card);color:var(--tajuk)}
 .chip{padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
 .chip.aktif{background:var(--hijau-bg);color:var(--hijau-ink)}.chip.sembunyi{background:var(--kelabu-bg);color:var(--kelabu-ink)}
 .modal{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center}
@@ -388,8 +391,9 @@ select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;bord
         </div>
       </div>
       <div class="card">
-        <h2>Folder majlis</h2>
-        <div id="admRows"></div>
+        <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">Folder majlis</h2><span class="mut" id="admBilFolder" style="font-size:13px"></span></div>
+        <p class="mut" style="font-size:12px;margin:4px 0 8px">Terbaru di atas, ikut tarikh majlis (atau tarikh ditambah jika tiada tarikh).</p>
+        <div id="admRows" class="senaraiFolder"></div>
       </div>
       <div class="card" id="ruangCard">
         <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">Ruang storan</h2><button id="btnRuang" class="btn alt kecil">Semak semula</button></div>
@@ -1348,9 +1352,13 @@ async function admMuat() {
   isiPilihanMajlis();
   muatRuang(false);
   api('binaIndeks', { token, jikaPerlu: true }).catch(() => {});
+  if (folders.length && folders[0].masa !== undefined) folders.sort((x, y) => y.masa - x.masa);
+  $('admBilFolder').textContent = folders.length ? folders.length + ' majlis' : '';
+  const skrolLama = $('admRows').scrollTop;
   $('admRows').innerHTML = folders.length ? folders.map(f => `<div class="folder">
       <div class="row" style="justify-content:space-between"><b>${esc(f.nama)}</b><span class="chip ${f.status === 'aktif' ? 'aktif' : 'sembunyi'}">${f.status === 'aktif' ? 'Boleh dicari' : 'Disembunyikan'}</span></div>
       <div class="mut">${f.gambar} gambar · ${f.muka} muka</div>
+      <label class="tarikh">Tarikh majlis <input type="date" data-tarikh="1" data-id="${esc(f.id)}" value="${esc(f.tarikh || '')}"></label>
       <div class="row" style="margin-top:8px">
         <button class="btn kecil" data-act="galeri" data-id="${esc(f.id)}">Lihat gambar</button>
         <button class="btn alt kecil" data-act="qr" data-id="${esc(f.id)}">Kod QR</button>
@@ -1362,7 +1370,18 @@ async function admMuat() {
         </div>
         <button class="btn merah kecil" data-act="buang" data-id="${esc(f.id)}">Buang</button>
       </div></div>`).join('') : '<p class="mut">Belum ada folder. Tambah link folder di atas.</p>';
+  $('admRows').scrollTop = skrolLama;
 }
+$('admRows').addEventListener('change', async e => {
+  const inp = e.target.closest('input[data-tarikh]'); if (!inp) return;
+  inp.disabled = true;
+  try {
+    await api('setTarikh', { token, folderId: inp.dataset.id, tarikh: inp.value });
+    toast(inp.value ? 'Tarikh majlis disimpan.' : 'Tarikh majlis dipadam.');
+    $('admRows').scrollTop = 0;
+    await admMuat();
+  } catch (err) { toast(tiadaTindakan(err) ? 'Kemas kini Code.gs dahulu.' : 'Gagal: ' + err.message); inp.disabled = false; }
+});
 $('admRows').onclick = async e => {
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const f = folders.find(x => x.id === b.dataset.id); if (!f) return;
@@ -1707,7 +1726,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.11.30-11', VERSI_NOTA = 'Admin: ruang storan ringkas';
+const VERSI = '2026.11.30-12', VERSI_NOTA = 'Admin: tarikh majlis & senarai boleh skrol';
 $('versiTeks').textContent = 'Versi ' + VERSI + ' · ' + VERSI_NOTA;
 let versiDitolak = '';
 async function semakVersi(manual) {
