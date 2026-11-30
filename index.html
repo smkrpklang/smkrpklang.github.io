@@ -325,6 +325,11 @@ select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;bord
       <p class="mut" style="margin:0 0 12px">Pasang sekali, kemudian buka terus dari skrin utama seperti app biasa.</p>
       <button id="btnCaraPasang" class="btn kuning penuh">Lihat cara pasang</button>
     </div>
+    <div class="card">
+      <h2 style="margin-bottom:6px">Versi app</h2>
+      <p class="mut" style="margin:0 0 12px" id="versiTeks"></p>
+      <button id="btnSemakVersi" class="btn alt kecil">Semak kemas kini</button>
+    </div>
     <p style="text-align:center"><a href="#admin" class="mut" style="display:inline-flex;align-items:center;min-height:44px;padding:0 12px">Log masuk admin</a></p>
   </section>
 
@@ -503,6 +508,11 @@ select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;bord
   <img src="icon-192.png" alt="">
   <div class="teks"><b id="jpTajuk">Pasang SMKRP Memories?</b><small>Buka terus dari skrin utama telefon, tak perlu cari link lagi.</small></div>
   <div class="row"><button id="jpNanti" class="btn alt kecil">Nanti</button><button id="jpCara" class="btn kuning kecil">Tunjuk cara</button></div>
+</div>
+<div id="versiBaru" class="jemput hide" role="dialog" aria-labelledby="vbTajuk" style="z-index:16">
+  <img src="icon-192.png" alt="">
+  <div class="teks"><b id="vbTajuk">Versi baru tersedia</b><small>Kemas kini untuk dapat ciri terkini app.</small></div>
+  <div class="row"><button id="vbNanti" class="btn alt kecil">Nanti</button><button id="vbKemas" class="btn kuning kecil">Kemas kini</button></div>
 </div>
 <div id="toast" class="toast hide" role="status"></div>
 
@@ -1556,6 +1566,40 @@ if (majlisQR) { $('bannerNama').textContent = 'Majlis: ' + majlisQR; $('bannerMa
 
 /* ================= PASANG (PWA) ================= */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* ---------- Versi app: semak versi terkini di GitHub ---------- */
+// Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
+const VERSI = '2026.11.30-3', VERSI_NOTA = 'Tab Galeri baharu';
+$('versiTeks').textContent = 'Versi ' + VERSI + ' · ' + VERSI_NOTA;
+let versiDitolak = '';
+async function semakVersi(manual) {
+  if (!navigator.onLine) { if (manual) toast('Tiada internet.'); return; }
+  try {
+    const t = await (await fetch('index.html?cek=' + Date.now(), { cache: 'no-store' })).text();
+    const m = t.match(/const VERSI = '([^']+)'/);
+    if (m && m[1] !== VERSI) {
+      if (manual || m[1] !== versiDitolak) $('versiBaru').classList.remove('hide');
+    } else if (manual) toast('Anda sudah guna versi terkini.');
+  } catch (e) { if (manual) toast('Tidak dapat semak sekarang.'); }
+}
+async function kemasKiniApp() {
+  $('vbKemas').disabled = true; $('vbKemas').textContent = 'Mengemas kini…';
+  try {
+    const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration();
+    if (reg) await reg.update();
+    const ks = await caches.keys();
+    await Promise.all(ks.filter(k => /^smkrp-v/.test(k)).map(k => caches.delete(k)));
+  } catch (e) {}
+  location.reload();
+}
+$('vbKemas').onclick = kemasKiniApp;
+$('vbNanti').onclick = () => {
+  $('versiBaru').classList.add('hide');
+  fetch('index.html?cek=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(t => { const m = t.match(/const VERSI = '([^']+)'/); if (m) versiDitolak = m[1]; }).catch(() => {});
+};
+$('btnSemakVersi').onclick = () => semakVersi(true);
+setTimeout(() => semakVersi(false), 4000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') semakVersi(false); });
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 if (standalone) { $('btnPasangAtas').classList.add('hide'); $('kadPasang').classList.add('hide'); }
