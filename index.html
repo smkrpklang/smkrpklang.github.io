@@ -1595,23 +1595,12 @@ async function muatRuang(segar) {
   if (segar) isi.textContent = 'Mengira…';
   try {
     const r = await api('ruang', { token, segar: !!segar });
-    const d = r.drive, sh = r.sheet;
-    const pctD = d.had ? 100 * d.guna / d.had : 0, pctS = 100 * sh.sel / sh.had;
-    const bakiAkhir = Math.min(d.baki === null ? Infinity : d.baki, sh.baki);
+    const d = r.drive, pct = d.had ? 100 * d.guna / d.had : 0;
     isi.innerHTML = `
-      <div style="padding:12px;border-radius:12px;background:var(--soft);margin-bottom:12px;color:var(--tajuk)">
-        <div style="font-size:13px">Anggaran gambar boleh diupload lagi</div>
-        <div style="font:700 28px Outfit">± ${bakiAkhir === Infinity ? 'tiada had' : bakiAkhir.toLocaleString()} <span style="font:500 14px Inter">gambar</span></div>
-        <div style="font-size:12px" class="mut">Sudah ada ${r.gambar.toLocaleString()} gambar · ${r.muka.toLocaleString()} muka</div>
-      </div>
-      <div style="color:var(--tajuk);font-weight:600">Google Drive <span class="mut" style="font-weight:400">(${esc(r.akaun)})</span></div>
-      ${d.had ? barRuang(pctD) : ''}
-      <div style="font-size:13px">${saizMesra(d.guna)} digunakan${d.had ? ' daripada ' + saizMesra(d.had) + ' (' + pctD.toFixed(0) + '%)' : ' · tiada had'}</div>
-      <div style="font-size:13px">Purata ${saizMesra(d.purata)} setiap gambar${d.sampel ? '' : ' (anggaran)'} → baki ± ${d.baki === null ? 'tiada had' : d.baki.toLocaleString()} gambar</div>
-      <div style="color:var(--tajuk);font-weight:600;margin-top:12px">Google Sheet (data muka)</div>
-      ${barRuang(pctS)}
-      <div style="font-size:13px">${pctS.toFixed(1)}% digunakan (had 10 juta sel) → baki ± ${sh.baki.toLocaleString()} gambar</div>
-      <p class="nota" style="margin:10px 0 0">Gambar "Dari link Google Drive" tidak guna ruang ini — hanya gambar "Dari laptop" disimpan dalam Drive akaun di atas. Dikemas kini ${new Date(r.masa).toLocaleString('ms-MY', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.</p>`;
+      <div style="color:var(--tajuk);font-weight:600">Google Drive</div>
+      ${d.had ? barRuang(pct) : ''}
+      <div style="font-size:14px;color:var(--tajuk)">${saizMesra(d.guna)} digunakan${d.had ? ' daripada ' + saizMesra(d.had) + ' (' + pct.toFixed(0) + '%)' : ''}</div>
+      ${d.had ? `<div style="font-size:14px;margin-top:2px">Baki: <b style="color:var(--tajuk)">${saizMesra(Math.max(0, d.had - d.guna))}</b></div>` : ''}`;
   } catch (e) {
     isi.textContent = tiadaTindakan(e) ? 'Kemas kini Code.gs dahulu untuk lihat ruang storan.' : 'Tidak dapat dikira: ' + e.message;
   }
@@ -1718,7 +1707,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.11.30-9', VERSI_NOTA = 'Lebih stabil untuk ramai pengguna & 10,000 gambar';
+const VERSI = '2026.11.30-10', VERSI_NOTA = 'Admin: ruang storan ringkas';
 $('versiTeks').textContent = 'Versi ' + VERSI + ' · ' + VERSI_NOTA;
 let versiDitolak = '';
 async function semakVersi(manual) {
