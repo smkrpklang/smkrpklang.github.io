@@ -1764,8 +1764,12 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.12.01-3', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
-$('versiTeks').textContent = 'Versi ' + VERSI + ' · ' + VERSI_NOTA;
+const VERSI = '2026.12.01-4', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
+$('versiTeks').textContent = (() => {
+  const m = VERSI.match(/^(\d{4})\.(\d{2})\.(\d{2})/);
+  const bulan = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
+  return m ? +m[3] + ' ' + bulan[+m[2] - 1] + ' ' + m[1] : VERSI;
+})();
 let versiDitolak = '';
 async function semakVersi(manual) {
   if (!navigator.onLine) { if (manual) toast('Tiada internet.'); return; }
