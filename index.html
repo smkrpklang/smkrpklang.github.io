@@ -352,10 +352,6 @@ select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;bord
     </div>
     <div id="admPanel" class="hide">
       <div class="astat" id="admStats"></div>
-      <div class="card" id="ruangCard">
-        <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">Ruang storan</h2><button id="btnRuang" class="btn alt kecil">Semak semula</button></div>
-        <div id="ruangIsi" class="mut" style="margin-top:10px">Mengira…</div>
-      </div>
       <div id="imbasCard" class="card hide">
         <h2 id="imbasTajuk">Sedang diimbas</h2>
         <div class="bar"><div id="imbasBar"></div></div>
@@ -394,6 +390,10 @@ select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;bord
       <div class="card">
         <h2>Folder majlis</h2>
         <div id="admRows"></div>
+      </div>
+      <div class="card" id="ruangCard">
+        <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">Ruang storan</h2><button id="btnRuang" class="btn alt kecil">Semak semula</button></div>
+        <div id="ruangIsi" class="mut" style="margin-top:10px">Mengira…</div>
       </div>
       <p style="text-align:center"><button id="btnKeluar" class="btn alt kecil">Log keluar admin</button></p>
     </div>
@@ -1707,7 +1707,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.11.30-10', VERSI_NOTA = 'Admin: ruang storan ringkas';
+const VERSI = '2026.11.30-11', VERSI_NOTA = 'Admin: ruang storan ringkas';
 $('versiTeks').textContent = 'Versi ' + VERSI + ' · ' + VERSI_NOTA;
 let versiDitolak = '';
 async function semakVersi(manual) {
