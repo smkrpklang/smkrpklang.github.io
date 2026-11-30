@@ -1089,15 +1089,22 @@ async function gMuatThumb(ids) {
   await bacaThumbTelefon(ids.filter(id => !thumbCache.has(id)));
   ids.forEach(id => tunjukThumb(id, thumbCache.get(id)));
   const perlu = ids.filter(id => !thumbCache.has(id));
-  const kumpulan = []; for (let i = 0; i < perlu.length; i += 10) kumpulan.push(perlu.slice(i, i + 10));
+  // Kumpulan pertama kecil supaya gambar teratas cepat keluar; gagal = cuba semula (maks 3 kali)
+  const kumpulan = perlu.length ? [perlu.slice(0, 6)] : [];
+  for (let i = 6; i < perlu.length; i += 10) kumpulan.push(perlu.slice(i, i + 10));
   let n = 0;
   const pekerja = async () => {
     while (n < kumpulan.length) {
       const part = kumpulan[n++];
-      try {
-        const urls = await api('thumbs', { ids: part });
-        part.forEach((id, k) => { if (urls[k]) { thumbCache.set(id, urls[k]); simpanThumbTelefon(id, urls[k]); tunjukThumb(id, urls[k]); } });
-      } catch (e) { console.warn(e); }
+      for (let cuba = 0; cuba < 3; cuba++) {
+        try {
+          const urls = await api('thumbs', { ids: part });
+          part.forEach((id, k) => { if (urls[k]) { thumbCache.set(id, urls[k]); simpanThumbTelefon(id, urls[k]); tunjukThumb(id, urls[k]); } });
+          if (part.every((id, k) => urls[k])) break;
+          part.splice(0, part.length, ...part.filter((id, k) => !urls[k]));
+        } catch (e) { console.warn(e); }
+        await new Promise(r => setTimeout(r, 1500 * (cuba + 1)));
+      }
     }
   };
   await Promise.all([pekerja(), pekerja(), pekerja()]);
