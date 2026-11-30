@@ -419,6 +419,7 @@ select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;bord
   <div id="camSub" class="subArahan">Pegang telefon pada paras mata</div>
   <div id="gagalBox" class="gagalBox hide">
     <button id="btnCubaLagi" class="btn kuning">Cuba lagi</button>
+    <button id="btnBukaBrowser" class="btn hide" style="background:#fff;color:#13205c">Buka dalam Chrome / Safari</button>
     <button id="btnTutupKamera" class="btn alt" style="background:transparent;color:#fff;border-color:#3a4560">Tutup</button>
   </div>
 </div>
@@ -579,6 +580,7 @@ async function muatModel() {
   await faceapi.tf.ready();
   await Promise.all([
     faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL),
+    faceapi.nets.tinyFaceDetector.loadFromUri(MODEL),
     faceapi.nets.faceLandmark68Net.loadFromUri(MODEL),
     faceapi.nets.faceRecognitionNet.loadFromUri(MODEL)
   ]);
@@ -634,8 +636,15 @@ function ukurMuka(lm) {
 }
 const skor = (bs, nama) => { const c = bs && bs.categories.find(k => k.categoryName === nama); return c ? c.score : 0; };
 
+// Cap jari muka dari kamera. Guna pengesan "tiny" (laju, sesuai telefon lemah & browser WhatsApp),
+// pengesan besar hanya sebagai sandaran bila telefon ada GPU (WebGL).
+const capKanvas = document.createElement('canvas');
 async function capJari() {
-  const d = await faceapi.detectSingleFace($('video'), new faceapi.SsdMobilenetv1Options({ minConfidence: 0.4 })).withFaceLandmarks().withFaceDescriptor();
+  const v = $('video'), k = Math.min(1, 480 / Math.max(v.videoWidth || 480, v.videoHeight || 480));
+  capKanvas.width = Math.round((v.videoWidth || 480) * k); capKanvas.height = Math.round((v.videoHeight || 480) * k);
+  capKanvas.getContext('2d').drawImage(v, 0, 0, capKanvas.width, capKanvas.height);
+  let d = await faceapi.detectSingleFace(capKanvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.35 })).withFaceLandmarks().withFaceDescriptor();
+  if (!d && faceapi.tf.getBackend() === 'webgl') d = await faceapi.detectSingleFace(capKanvas, ssdOpt(0.4)).withFaceLandmarks().withFaceDescriptor();
   return d ? d.descriptor : null;
 }
 
@@ -704,10 +713,10 @@ async function jalanSelfie() {
       if (kelip > 0.45) continue;                       // tunggu mata terbuka
       stabil++; say('Bagus! Tahan sekejap…', ''); cincin(Math.min(0.5, stabil / 24 * 0.5), 'tunggu');
       if (stabil >= 12) {
-        say('Bagus! Tahan sekejap…', '');
+        say('Mengimbas muka…', 'Jangan bergerak sekejap');
         d1 = await capJari();
         if (!running) return;
-        if (!d1) { stabil = 6; continue; }
+        if (!d1) { stabil = 0; say('Muka belum jelas', 'Cari tempat lebih terang, pandang terus ke kamera'); await new Promise(r => setTimeout(r, 900)); continue; }
         tahap = 'kelip'; cincin(0.5, 'tunggu'); getar(20);
         say('Sekarang, kelip mata', 'Tutup dan buka mata sekali');
       }
@@ -736,18 +745,20 @@ async function jalanSelfie() {
   }
 }
 
-function gagal(m) { running = false; say(m, ''); cincin(0, ''); $('gagalBox').classList.remove('hide'); getar(120); }
+function gagal(m) { running = false; say(m, dalamApp ? 'Selfie paling lancar dalam ' + (ios ? 'Safari' : 'Chrome') + ', bukan dalam WhatsApp.' : ''); cincin(0, ''); $('gagalBox').classList.remove('hide'); $('btnBukaBrowser').classList.toggle('hide', !dalamApp); getar(120); }
 function tutupKamera() {
   running = false;
   if (stream) stream.getTracks().forEach(t => t.stop());
   stream = null; $('kamera').classList.add('hide');
 }
 $('btnMula').onclick = () => { if (!running) mulaSelfie(); };
-$('btnSalinLink').onclick = async () => {
+const bukaBrowser = async () => {
   const u = location.href.split('#')[0];
   try { await navigator.clipboard.writeText(u); toast('Link disalin. Buka ' + (ios ? 'Safari' : 'Chrome') + ' dan tampal.'); } catch (e) { toast(u); }
   if (!ios) location.href = 'intent://' + u.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end';
 };
+$('btnSalinLink').onclick = bukaBrowser;
+$('btnBukaBrowser').onclick = bukaBrowser;
 $('btnSelfieSemula').onclick = () => { location.hash = ''; setTimeout(() => $('btnMula').click(), 50); };
 $('btnBatal').onclick = tutupKamera;
 $('btnTutupKamera').onclick = tutupKamera;
@@ -1614,7 +1625,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.11.30-5', VERSI_NOTA = 'Selfie lebih lancar untuk pengguna baru';
+const VERSI = '2026.11.30-6', VERSI_NOTA = 'Imbasan muka lebih laju (WhatsApp & telefon lama)';
 $('versiTeks').textContent = 'Versi ' + VERSI + ' · ' + VERSI_NOTA;
 let versiDitolak = '';
 async function semakVersi(manual) {
@@ -1691,7 +1702,7 @@ addEventListener('appinstalled', () => { $('btnPasangAtas').classList.add('hide'
   try {
     await muatModel();
     // "Panaskan" enjin muka sekali supaya imbasan pertama tidak tersekat
-    try { const c = document.createElement('canvas'); c.width = c.height = 160; await faceapi.detectSingleFace(c, ssdOpt(0.9)); } catch (e) {}
+    try { const c = document.createElement('canvas'); c.width = c.height = 160; await faceapi.detectSingleFace(c, new faceapi.TinyFaceDetectorOptions({ inputSize: 416 })); await faceapi.detectFaceLandmarks(c); await faceapi.computeFaceDescriptor(c); } catch (e) {}
     $('btnMula').disabled = false; $('lblMula').textContent = 'Mula selfie';
   }
   catch (e) { $('lblMula').textContent = 'Gagal dimuat'; $('errUtama').textContent = 'Model muka gagal dimuatkan. Semak internet dan muat semula.'; }
