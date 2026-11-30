@@ -236,6 +236,10 @@ select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;bord
         </span>
       </button>
       <div class="mut" style="text-align:center;padding:0 40px;margin-top:14px;font-size:13px">Pandang kamera &amp; kelip mata. Selfie tidak disimpan.</div>
+      <div id="appNota" class="hide" style="margin:12px 20px 0;padding:12px 14px;border-radius:14px;background:var(--kuning2);color:var(--tajuk);font-size:13px;text-align:center">
+        Anda membuka link dalam app (WhatsApp / Telegram / FB). Kamera mungkin tersekat.<br>
+        <button id="btnSalinLink" class="btn kecil" style="margin-top:8px">Salin link &amp; buka dalam browser</button>
+      </div>
       <div id="errUtama" class="err"></div>
     </div>
     <div class="stats" id="stats"></div>
@@ -655,10 +659,19 @@ async function mulaSelfie() {
   api('sedia').catch(e => { if (tiadaTindakan(e)) api('info').catch(() => {}); });
   if (location.hash) location.hash = '';
   $('kamera').classList.remove('hide'); $('gagalBox').classList.add('hide');
-  cincin(0, ''); say('Menyediakan kamera…', 'Kali pertama mungkin ambil beberapa saat');
-  if (!(await bukaKamera())) { $('kamera').classList.add('hide'); return; }
-  try { await sediaLandmarker(); }
-  catch (e) { return gagal('Pengesan muka gagal dimuatkan. Semak internet dan cuba lagi.'); }
+  cincin(0, ''); say('Membuka kamera…', 'Tekan "Benarkan / Allow" jika diminta');
+  const tamat = (ms, janji) => Promise.race([janji, new Promise((_, no) => setTimeout(() => no(new Error('lambat')), ms))]);
+  let kameraOk = false;
+  try { kameraOk = await tamat(20000, bukaKamera()); }
+  catch (e) {
+    $('kamera').classList.add('hide');
+    $('errUtama').innerHTML = 'Kamera tidak terbuka.' + (dalamApp ? ' Buka link ini dalam <b>' + (ios ? 'Safari' : 'Chrome') + '</b>.' : ' Benarkan akses kamera dan cuba lagi.');
+    return;
+  }
+  if (!kameraOk) { $('kamera').classList.add('hide'); return; }
+  if (!landmarker) say('Menyediakan pengesan muka…', 'Kali pertama sahaja — mungkin 10–20 saat bergantung internet');
+  try { await tamat(60000, sediaLandmarker()); }
+  catch (e) { return gagal(e.message === 'lambat' ? 'Internet terlalu perlahan. Cuba di tempat Wi-Fi / line lebih baik.' : 'Pengesan muka gagal dimuatkan. Semak internet dan cuba lagi.'); }
   running = true;
   jalanSelfie().catch(e => { console.warn(e); if (running) gagal('Ralat kamera. Cuba lagi.'); });
 }
@@ -668,7 +681,7 @@ async function jalanSelfie() {
   const mula = Date.now();
   let tahap = 'posisi', stabil = 0, d1 = null, mataTutup = false, bukaLepas = 0, akhirT = -1;
   while (running) {
-    if (Date.now() - mula > 30000) return gagal('Masa tamat. Cuba di tempat lebih terang.');
+    if (Date.now() - mula > 45000) return gagal(tahap === 'kelip' ? 'Kelipan mata tidak dikesan. Tutup mata penuh sekejap, kemudian buka.' : 'Masa tamat. Cuba di tempat lebih terang, pegang telefon pada paras mata.');
     await new Promise(r => requestAnimationFrame(r));
     if (v.readyState < 2 || v.currentTime === akhirT) continue;
     akhirT = v.currentTime;
@@ -730,6 +743,11 @@ function tutupKamera() {
   stream = null; $('kamera').classList.add('hide');
 }
 $('btnMula').onclick = () => { if (!running) mulaSelfie(); };
+$('btnSalinLink').onclick = async () => {
+  const u = location.href.split('#')[0];
+  try { await navigator.clipboard.writeText(u); toast('Link disalin. Buka ' + (ios ? 'Safari' : 'Chrome') + ' dan tampal.'); } catch (e) { toast(u); }
+  if (!ios) location.href = 'intent://' + u.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end';
+};
 $('btnSelfieSemula').onclick = () => { location.hash = ''; setTimeout(() => $('btnMula').click(), 50); };
 $('btnBatal').onclick = tutupKamera;
 $('btnTutupKamera').onclick = tutupKamera;
@@ -1596,7 +1614,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.11.30-4', VERSI_NOTA = 'Galeri muat automatik bila skrol';
+const VERSI = '2026.11.30-5', VERSI_NOTA = 'Selfie lebih lancar untuk pengguna baru';
 $('versiTeks').textContent = 'Versi ' + VERSI + ' · ' + VERSI_NOTA;
 let versiDitolak = '';
 async function semakVersi(manual) {
@@ -1627,6 +1645,8 @@ $('vbNanti').onclick = () => {
 $('btnSemakVersi').onclick = () => semakVersi(true);
 setTimeout(() => semakVersi(false), 4000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') semakVersi(false); });
+const dalamApp = /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|Telegram|TikTok|musical_ly|Snapchat|; wv\)/i.test(navigator.userAgent)
+  || (/iphone|ipad|ipod/i.test(navigator.userAgent) && !/Safari\//.test(navigator.userAgent) && !(navigator.standalone === true));
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 if (standalone) { $('btnPasangAtas').classList.add('hide'); $('kadPasang').classList.add('hide'); }
@@ -1665,7 +1685,15 @@ addEventListener('appinstalled', () => { $('btnPasangAtas').classList.add('hide'
     $('hdrKecil').textContent = 'Kenangan ' + i.sekolah;
     $('stats').innerHTML = `<div class="stat"><b>${Number(i.gambar).toLocaleString()}</b><span>gambar boleh dicari</span></div><div class="stat"><b>${Number(i.majlis)}</b><span>majlis</span></div>`;
   }).catch(() => {});
-  try { await muatModel(); $('btnMula').disabled = false; $('lblMula').textContent = 'Mula selfie'; }
+  if (dalamApp) $('appNota').classList.remove('hide');
+  $('lblMula').textContent = 'Menyediakan…';
+  const lp = sediaLandmarker(); lp.catch(() => {});      // muat serentak, bukan selepas tekan butang
+  try {
+    await muatModel();
+    // "Panaskan" enjin muka sekali supaya imbasan pertama tidak tersekat
+    try { const c = document.createElement('canvas'); c.width = c.height = 160; await faceapi.detectSingleFace(c, ssdOpt(0.9)); } catch (e) {}
+    $('btnMula').disabled = false; $('lblMula').textContent = 'Mula selfie';
+  }
   catch (e) { $('lblMula').textContent = 'Gagal dimuat'; $('errUtama').textContent = 'Model muka gagal dimuatkan. Semak internet dan muat semula.'; }
 })();
 }
