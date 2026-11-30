@@ -526,7 +526,6 @@ select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;bord
 </div>
 <div id="toast" class="toast hide" role="status"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
 <script>
 {
 /* =========================================================
@@ -541,11 +540,19 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const simpan = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 const baca = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 
+const MASA_API = { cari: 90000, binaIndeks: 300000, simpanBanyak: 120000, uploadGambar: 120000, belum: 300000, ruang: 120000 };
 async function api(action, data = {}) {
   if (!navigator.onLine) throw new Error('Tiada sambungan internet.');
-  const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action, ...data }) });
-  const j = await r.json();
-  if (!j.ok) throw new Error(j.error || 'Ralat pelayan');
+  const ac = 'AbortController' in window ? new AbortController() : null;
+  const tm = ac ? setTimeout(() => ac.abort(), MASA_API[action] || 60000) : 0;
+  let r;
+  try { r = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action, ...data }), signal: ac ? ac.signal : undefined }); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'Pelayan lambat menjawab. Cuba sebentar lagi.' : 'Sambungan terputus. Semak internet dan cuba lagi.'); }
+  finally { clearTimeout(tm); }
+  let j;
+  try { j = await r.json(); }
+  catch (e) { throw new Error('Pelayan sibuk (ramai pengguna). Cuba lagi dalam 1 minit.'); }
+  if (!j.ok) throw new Error(/Lock|timeout|Service invoked too many|quota|Exceeded/i.test(j.error || '') ? 'Pelayan sibuk (ramai pengguna). Cuba lagi dalam 1 minit.' : (j.error || 'Ralat pelayan'));
   return j.data;
 }
 let toastT;
@@ -579,11 +586,20 @@ addEventListener('hashchange', route);
 
 /* ---------- Model muka ---------- */
 let modelSedia = false;
+const FACEAPI_JS = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js';
+function muatJs(src) { return new Promise((ok, no) => { const sk = document.createElement('script'); sk.src = src; sk.onload = ok; sk.onerror = () => no(new Error('Gagal muat ' + src)); document.head.appendChild(sk); }); }
+// Pengesan besar (SSD, ~5 MB) hanya untuk admin imbas gambar & sandaran — pengguna biasa tidak perlu muat
+let ssdJanji = null;
+function pastiSsd() {
+  if (faceapi.nets.ssdMobilenetv1.isLoaded) return Promise.resolve();
+  if (!ssdJanji) { ssdJanji = faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL); ssdJanji.catch(() => { ssdJanji = null; }); }
+  return ssdJanji;
+}
 async function muatModel() {
+  if (!window.faceapi) await muatJs(FACEAPI_JS);
   try { await faceapi.tf.setBackend('webgl'); } catch (e) {}
   await faceapi.tf.ready();
   await Promise.all([
-    faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL),
     faceapi.nets.tinyFaceDetector.loadFromUri(MODEL),
     faceapi.nets.faceLandmark68Net.loadFromUri(MODEL),
     faceapi.nets.faceRecognitionNet.loadFromUri(MODEL)
@@ -648,7 +664,7 @@ async function capJari() {
   capKanvas.width = Math.round((v.videoWidth || 480) * k); capKanvas.height = Math.round((v.videoHeight || 480) * k);
   capKanvas.getContext('2d').drawImage(v, 0, 0, capKanvas.width, capKanvas.height);
   let d = await faceapi.detectSingleFace(capKanvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.35 })).withFaceLandmarks().withFaceDescriptor();
-  if (!d && faceapi.tf.getBackend() === 'webgl') d = await faceapi.detectSingleFace(capKanvas, ssdOpt(0.4)).withFaceLandmarks().withFaceDescriptor();
+  if (!d && faceapi.tf.getBackend() === 'webgl' && faceapi.nets.ssdMobilenetv1.isLoaded) d = await faceapi.detectSingleFace(capKanvas, ssdOpt(0.4)).withFaceLandmarks().withFaceDescriptor();
   return d ? d.descriptor : null;
 }
 
@@ -658,7 +674,7 @@ async function bukaKamera() {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 640 } }, audio: false });
   } catch (e) {
     if (dalamBingkai) {
-      $('errUtama').innerHTML = 'Kamera disekat dalam halaman ini.<br><a class="btn kuning" style="margin-top:10px" href="' + location.href.split('#')[0] + '" target="_blank" rel="noopener">Buka app penuh untuk selfie</a>';
+      $('errUtama').innerHTML = 'Kamera disekat dalam halaman ini.<br><a class="btn kuning" style="margin-top:10px" href="' + esc(location.href.split('#')[0]) + '" target="_blank" rel="noopener">Buka app penuh untuk selfie</a>';
     } else $('errUtama').textContent = 'Kamera tidak dapat dibuka. Benarkan akses kamera dalam tetapan browser.';
     return false;
   }
@@ -776,6 +792,11 @@ let hati = new Set(baca('smkrp_hati', []));
 let tapis = 'Semua';
 let paparan = [];                              // senarai yang sedang dipapar (untuk paparan penuh)
 const thumbCache = new Map();
+// Had ingatan: simpan maksimum 900 thumbnail dalam memori (selebihnya kekal dalam simpanan telefon)
+function ingatThumb(id, u) {
+  thumbCache.delete(id); thumbCache.set(id, u);
+  while (thumbCache.size > 900) thumbCache.delete(thumbCache.keys().next().value);
+}
 
 let mencari = false;
 async function cari(b64) {
@@ -790,7 +811,7 @@ async function cari(b64) {
   try {
     const r = await api('cari', { desc: b64, denganThumb: true });
     const hasil = Array.isArray(r) ? r : r.hasil;
-    if (!Array.isArray(r) && r.thumbs) Object.entries(r.thumbs).forEach(([id, u]) => { if (u) { thumbCache.set(id, u); simpanThumbTelefon(id, u); } });
+    if (!Array.isArray(r) && r.thumbs) Object.entries(r.thumbs).forEach(([id, u]) => { if (u) { ingatThumb(id, u); simpanThumbTelefon(id, u); } });
     saya = { masa: Date.now(), hasil }; simpan('smkrp_saya', saya);
     tapis = (majlisQR && hasil.some(x => x.majlis === majlisQR)) ? majlisQR : 'Semua';
     mencari = false; selesaiCari(); renderSaya();
@@ -848,7 +869,7 @@ async function bacaThumbTelefon(ids) {
   if (!ids.length || !('caches' in window)) return;
   try {
     const c = await caches.open(THUMB_SIMPAN);
-    await Promise.all(ids.map(async id => { const r = await c.match(kunciThumb(id)); if (r) thumbCache.set(id, await r.text()); }));
+    await Promise.all(ids.map(async id => { const r = await c.match(kunciThumb(id)); if (r) ingatThumb(id, await r.text()); }));
   } catch (e) {}
 }
 function simpanThumbTelefon(id, u) {
@@ -858,6 +879,7 @@ function simpanThumbTelefon(id, u) {
 function tunjukThumb(id, u) {
   if (!u) return;
   document.querySelectorAll(`.galeri img[data-id="${CSS.escape(id)}"]`).forEach(im => {
+    if (im.closest('#gGrid') && !gDekat.has(id)) return;
     im.src = u; im.classList.add('siap'); im.parentElement.classList.add('ada');
   });
 }
@@ -902,7 +924,7 @@ async function muatThumb(ids) {
       try {
         const urls = await api('thumbs', { ids: part });
         part.forEach((id, k) => {
-          thumbCache.set(id, urls[k] || '');
+          ingatThumb(id, urls[k] || '');
           simpanThumbTelefon(id, urls[k]);
           tunjukThumb(id, urls[k]);
         });
@@ -1026,7 +1048,7 @@ async function tunjukLihat() {
     let g = penuhCache.get(x.id);
     if (!g) {
       try { g = await api('sederhana', { id: x.id }); }      // versi ringan ~1600px
-      catch (e) { g = await api('penuh', { id: x.id }); }    // jika Apps Script belum dikemas kini
+      catch (e) { if (!tiadaTindakan(e)) throw e; g = await api('penuh', { id: x.id }); }    // hanya jika Apps Script lama
       penuhCache.set(x.id, g); if (penuhCache.size > 8) penuhCache.delete(penuhCache.keys().next().value);
     }
     if (paparan[lIdx] !== x) return;
@@ -1084,6 +1106,7 @@ addEventListener('keydown', e => {
 
 /* ================= GALERI (semua gambar) ================= */
 // Senarai diambil dari server 100 sekali (simpan dalam "stok"), dipapar 30 sekali bila skrol.
+const gAda = new Set();
 let gMajlis = null, gPilih = 'Semua', gItem = [], gStok = [], gDiambil = 0, gJumlah = 0, gAmbilJanji = null, gSiri = 0;
 const IKON_HATI = '<svg class="hati" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>';
 function gStatus(tajuk, teks) {
@@ -1102,6 +1125,8 @@ function gLukisChips() {
 }
 async function gTukar(id) {
   gPilih = id; gItem = []; gStok = []; gDiambil = 0; gJumlah = 0; gAmbilJanji = null; gSiri++;
+  if (gIO) gIO.disconnect();
+  gDekat.clear(); gQ.length = 0; gDalamQ.clear(); gAda.clear();
   $('gGrid').innerHTML = ''; $('gTamat').classList.add('hide'); $('gMuatBawah').classList.add('hide');
   gLukisChips();
   gStatus('Memuatkan gambar…', '');
@@ -1121,7 +1146,7 @@ function gAmbil() {
         if (r.majlis) { const pertama = !gMajlis; gMajlis = r.majlis; if (pertama) gLukisChips(); }
         gJumlah = r.jumlah;
         const nama = {}; (gMajlis || []).forEach(m => nama[m.id] = m.nama);
-        gStok.push(...r.gambar.map(g => ({ id: g.id, nama: g.nama, majlis: nama[g.folderId] || '' })));
+        r.gambar.forEach(g => { if (!gAda.has(g.id)) { gAda.add(g.id); gStok.push({ id: g.id, nama: g.nama, majlis: nama[g.folderId] || '' }); } });
         gDiambil += r.gambar.length;
         if (!r.gambar.length) gJumlah = gDiambil;
         $('gInfo').textContent = gJumlah.toLocaleString() + ' gambar' + (gPilih === 'Semua' ? ` · ${(gMajlis || []).length} majlis` : '');
@@ -1146,8 +1171,8 @@ async function gIsi() {
   if (gStok.length) {
     const baru = gStok.splice(0, 30), mula = gItem.length;
     gItem.push(...baru);
-    $('gGrid').insertAdjacentHTML('beforeend', baru.map((x, k) => `<button data-gi="${mula + k}" aria-label="Lihat ${esc(x.nama)}"><img alt="" data-id="${esc(x.id)}">${hati.has(x.id) ? IKON_HATI : ''}</button>`).join(''));
-    gMuatThumb(baru.map(x => x.id));
+    $('gGrid').insertAdjacentHTML('beforeend', baru.map((x, k) => `<button data-gi="${mula + k}" aria-label="Lihat ${esc(x.nama)}"><img alt="" decoding="async" data-id="${esc(x.id)}">${hati.has(x.id) ? IKON_HATI : ''}</button>`).join(''));
+    gPerhati([...$('gGrid').querySelectorAll('img')].slice(mula));
   }
   if (gStok.length < 40 && !gHabisServer()) gAmbil().then(() => { if (siri === gSiri && gHampirBawah()) gIsi(); });
   const tunggu = !gStok.length && !gHabisServer();
@@ -1156,29 +1181,56 @@ async function gIsi() {
   // Skrin besar / skrol laju: terus isi sampai lepas bawah skrin
   if (gStok.length && gHampirBawah()) requestAnimationFrame(() => { if (siri === gSiri) gIsi(); });
 }
-async function gMuatThumb(ids) {
-  await bacaThumbTelefon(ids.filter(id => !thumbCache.has(id)));
-  ids.forEach(id => tunjukThumb(id, thumbCache.get(id)));
-  const perlu = ids.filter(id => !thumbCache.has(id));
-  // Kumpulan pertama kecil supaya gambar teratas cepat keluar; gagal = cuba semula (maks 3 kali)
-  const kumpulan = perlu.length ? [perlu.slice(0, 6)] : [];
-  for (let i = 6; i < perlu.length; i += 10) kumpulan.push(perlu.slice(i, i + 10));
-  let n = 0;
-  const pekerja = async () => {
-    while (n < kumpulan.length) {
-      const part = kumpulan[n++];
-      for (let cuba = 0; cuba < 3; cuba++) {
-        try {
-          const urls = await api('thumbs', { ids: part });
-          part.forEach((id, k) => { if (urls[k]) { thumbCache.set(id, urls[k]); simpanThumbTelefon(id, urls[k]); tunjukThumb(id, urls[k]); } });
-          if (part.every((id, k) => urls[k])) break;
-          part.splice(0, part.length, ...part.filter((id, k) => !urls[k]));
-        } catch (e) { console.warn(e); }
-        await new Promise(r => setTimeout(r, 1500 * (cuba + 1)));
-      }
+/* Thumbnail galeri: hanya untuk gambar dekat skrin, maks 3 permintaan serentak,
+   gambar jauh dilepaskan dari memori supaya telefon tidak berat walaupun 10,000 gambar */
+const gDekat = new Set(), gQ = [], gDalamQ = new Set();
+let gPekerja = 0;
+function gMinta(id) {
+  if (gDalamQ.has(id)) return;
+  gDalamQ.add(id); gQ.unshift(id);             // yang terbaru dilihat didahulukan
+  gPam();
+}
+function gPam() {
+  while (gPekerja < 3 && gQ.length) { gPekerja++; gKerja().finally(() => { gPekerja--; gPam(); }); }
+}
+async function gKerja() {
+  const part = [];
+  while (gQ.length && part.length < 10) {
+    const id = gQ.shift(); gDalamQ.delete(id);
+    if (gDekat.has(id) && !thumbCache.get(id)) part.push(id);
+  }
+  let baki = part;
+  for (let cuba = 0; cuba < 3 && baki.length; cuba++) {
+    if (cuba) await new Promise(r => setTimeout(r, 1500 * cuba));
+    baki = baki.filter(id => gDekat.has(id));
+    if (!baki.length) return;
+    try {
+      const urls = await api('thumbs', { ids: baki, saiz: 320 });
+      baki.forEach((id, k) => { if (urls[k]) { ingatThumb(id, urls[k]); simpanThumbTelefon(id, urls[k]); tunjukThumb(id, urls[k]); } });
+      baki = baki.filter((id, k) => !urls[k]);
+    } catch (e) { console.warn(e); }
+  }
+}
+const gIO = 'IntersectionObserver' in window ? new IntersectionObserver(en => {
+  en.forEach(async e => {
+    const im = e.target, id = im.dataset.id;
+    if (e.isIntersecting) {
+      gDekat.add(id);
+      let u = thumbCache.get(id);
+      if (!u) { await bacaThumbTelefon([id]); u = thumbCache.get(id); }
+      if (!gDekat.has(id)) return;
+      if (u) tunjukThumb(id, u); else gMinta(id);
+    } else {
+      gDekat.delete(id);
+      if (im.getAttribute('src')) { im.removeAttribute('src'); im.classList.remove('siap'); im.parentElement.classList.remove('ada'); }
     }
-  };
-  await Promise.all([pekerja(), pekerja(), pekerja()]);
+  });
+}, { rootMargin: '900px 0px' }) : null;
+function gPerhati(imgs) {
+  imgs.forEach(im => {
+    if (gIO) gIO.observe(im);
+    else { gDekat.add(im.dataset.id); const u = thumbCache.get(im.dataset.id); u ? tunjukThumb(im.dataset.id, u) : gMinta(im.dataset.id); }
+  });
 }
 function gKemasHati() {
   document.querySelectorAll('#gGrid button[data-gi]').forEach(b => {
@@ -1295,6 +1347,7 @@ async function admMuat() {
     .map(s => `<div><b>${s[0]}</b><span class="mut">${s[1]}</span></div>`).join('');
   isiPilihanMajlis();
   muatRuang(false);
+  api('binaIndeks', { token, jikaPerlu: true }).catch(() => {});
   $('admRows').innerHTML = folders.length ? folders.map(f => `<div class="folder">
       <div class="row" style="justify-content:space-between"><b>${esc(f.nama)}</b><span class="chip ${f.status === 'aktif' ? 'aktif' : 'sembunyi'}">${f.status === 'aktif' ? 'Boleh dicari' : 'Disembunyikan'}</span></div>
       <div class="mut">${f.gambar} gambar · ${f.muka} muka</div>
@@ -1367,6 +1420,7 @@ function kecilkan(im, max) {
 const SERENTAK = 3;
 let ringanTiada = false, kelompokTiada = false;
 async function kesanMuka(c) {
+  await pastiSsd();
   const dets = await faceapi.detectAllFaces(c, ssdOpt(0.4)).withFaceLandmarks().withFaceDescriptors();
   return dets.map(d => {
     const b = d.detection.box;
@@ -1664,7 +1718,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.11.30-7', VERSI_NOTA = 'Admin: paparan ruang storan';
+const VERSI = '2026.11.30-9', VERSI_NOTA = 'Lebih stabil untuk ramai pengguna & 10,000 gambar';
 $('versiTeks').textContent = 'Versi ' + VERSI + ' · ' + VERSI_NOTA;
 let versiDitolak = '';
 async function semakVersi(manual) {
@@ -1729,6 +1783,12 @@ $('pSalin').onclick = async () => {
 addEventListener('appinstalled', () => { $('btnPasangAtas').classList.add('hide'); $('kadPasang').classList.add('hide'); });
 
 /* ================= MULA ================= */
+setTimeout(async () => {
+  try {
+    const c = await caches.open(THUMB_SIMPAN), k = await c.keys();
+    if (k.length > 4000) await Promise.all(k.slice(0, k.length - 3000).map(x => c.delete(x)));
+  } catch (e) {}
+}, 15000);
 (async () => {
   route();
   api('info').then(i => {
@@ -1739,7 +1799,7 @@ addEventListener('appinstalled', () => { $('btnPasangAtas').classList.add('hide'
   $('lblMula').textContent = 'Menyediakan…';
   const lp = sediaLandmarker(); lp.catch(() => {});      // muat serentak, bukan selepas tekan butang
   try {
-    await muatModel();
+    await Promise.race([muatModel(), new Promise((_, no) => setTimeout(() => no(new Error('lambat')), 90000))]);
     // "Panaskan" enjin muka sekali supaya imbasan pertama tidak tersekat
     try { const c = document.createElement('canvas'); c.width = c.height = 160; await faceapi.detectSingleFace(c, new faceapi.TinyFaceDetectorOptions({ inputSize: 416 })); await faceapi.detectFaceLandmarks(c); await faceapi.computeFaceDescriptor(c); } catch (e) {}
     $('btnMula').disabled = false; $('lblMula').textContent = 'Mula selfie';

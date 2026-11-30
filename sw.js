@@ -1,5 +1,5 @@
 // SMKRP MEMORIES service worker
-const CACHE = 'smkrp-v11';
+const CACHE = 'smkrp-v13';
 const SHELL = ['./', './index.html', './logo.png', './icon-192.png', './icon-512.png', './manifest.json'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
@@ -15,8 +15,16 @@ self.addEventListener('fetch', e => {
     e.respondWith(caches.open('smkrp-model').then(c => c.match(r).then(hit => hit || fetch(r).then(res => { if (res.ok) c.put(r, res.clone()); return res; }))));
     return;
   }
-  // Fail app: cuba internet dulu (dapat versi terbaru), guna simpanan jika offline
-  if (u.origin === location.origin) {
-    e.respondWith(fetch(r).then(res => { const cp = res.clone(); caches.open(CACHE).then(c => c.put(r, cp)); return res; }).catch(() => caches.match(r)));
-  }
+  if (u.origin !== location.origin) return;
+  // Semakan versi (?cek=...): sentiasa terus ke internet, jangan simpan
+  if (u.searchParams.has('cek')) return;
+  // Fail app: cuba internet dulu (dapat versi terbaru), guna simpanan jika offline.
+  // Simpan ikut nama fail sahaja (abaikan ?majlis=...), supaya simpanan tidak bertambah tanpa had.
+  const kunci = new Request(u.origin + u.pathname);
+  e.respondWith(
+    fetch(r).then(res => {
+      if (res.ok) { const cp = res.clone(); caches.open(CACHE).then(c => c.put(kunci, cp)); }
+      return res;
+    }).catch(() => caches.match(kunci).then(hit => hit || caches.match('./index.html')))
+  );
 });
