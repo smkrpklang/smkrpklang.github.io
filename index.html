@@ -129,11 +129,18 @@ input[type=range]{flex:1;accent-color:var(--tajuk)}
 .lihat .tajuk span{font-size:12px;color:#aab3c8}
 .pentas{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .bingkai{position:relative;max-width:100%;max-height:100%}
-.bingkai img{display:block;max-width:100vw;max-height:calc(100vh - 230px);transition:transform .25s}
+.bingkai{overflow:hidden;border-radius:4px}
+.bingkai img{display:block;max-width:100vw;max-height:calc(100vh - 230px);transition:transform .25s,filter .35s ease,opacity .35s ease}
+.bingkai img.kabur{filter:blur(10px) saturate(1.1);transform:scale(1.04)}
 .bingkai .kotak{position:absolute;border:3px solid var(--kuning);border-radius:10px}
 .pentas .nav{position:absolute;top:50%;margin-top:-22px}
 .pentas .kiri{left:8px}.pentas .kanan{right:8px}
-.muat{position:absolute;font-size:14px;color:#aab3c8}
+.muat{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:9px 16px 9px 12px;border-radius:999px;background:rgba(10,14,30,.72);color:#fff;font:500 13px Inter;white-space:nowrap;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 6px 20px rgba(0,0,0,.25);animation:naik .25s ease}
+.muat.tengah{top:50%;bottom:auto;transform:translate(-50%,-50%);flex-direction:column;gap:14px;padding:22px 26px;border-radius:18px;font-size:14px}
+.muat .putar{width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(255,255,255,.25);border-top-color:var(--kuning);animation:putar .8s linear infinite;flex:none}
+.muat.tengah .putar{width:34px;height:34px;border-width:3.5px}
+.muat.ralat .putar{display:none}
+.muat button{font:600 13px Inter;color:#13205c;background:var(--kuning);border:0;border-radius:999px;padding:7px 14px;cursor:pointer}
 .lihat .petunjuk{text-align:center;font-size:12px;color:#aab3c8;padding:8px 0}
 .aksi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0 16px 20px}
 .aksi button{min-height:64px;border-radius:16px;border:0;font:600 13px Inter;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer}
@@ -441,7 +448,7 @@ select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;bord
   </div>
   <div class="pentas" id="pentas">
     <div class="bingkai"><img id="lImg" alt="Gambar penuh"><div id="lKotak" class="kotak hide"></div></div>
-    <div id="lMuat" class="muat">Memuatkan…</div>
+    <div id="lMuat" class="muat hide" role="status" aria-live="polite"><span class="putar" aria-hidden="true"></span><span id="lMuatTeks">Memuatkan…</span><button id="lCuba" class="hide">Cuba lagi</button></div>
     <button class="bulatKecil nav kiri" id="lPrev" aria-label="Sebelum"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
     <button class="bulatKecil nav kanan" id="lNext" aria-label="Seterusnya"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
   </div>
@@ -1020,7 +1027,8 @@ $('btnSimpanGaleri').onclick = () => {
 // Sandaran iPhone: tekan lama gambar → "Save to Photos"
 function bantuanIos(f) {
   const u = URL.createObjectURL(f);
-  $('lihat').classList.remove('hide'); $('lImg').src = u; $('lKotak').classList.add('hide'); $('lMuat').classList.add('hide');
+  $('lihat').classList.remove('hide'); $('lImg').classList.remove('kabur'); $('lImg').src = u; $('lKotak').classList.add('hide'); lStatus(null);
+  $('lImg').decode().then(() => { lDim = [$('lImg').naturalWidth, $('lImg').naturalHeight]; ukurLihat(); }).catch(() => {});
   toast('Tekan lama pada gambar, kemudian pilih "Save to Photos".');
 }
 $('btnSemua').onclick = async () => {
@@ -1049,7 +1057,27 @@ $('btnSemua').onclick = async () => {
 let lIdx = 0, lSemasa = null, lZoom = false;
 const penuhCache = new Map();
 function bukaLihat(i) { lIdx = i; $('lihat').classList.remove('hide'); document.body.style.overflow = 'hidden'; tunjukLihat(); }
-function tutupLihat() { $('lihat').classList.add('hide'); document.body.style.overflow = ''; if (location.hash === '#galeri') gKemasHati(); else renderSaya(); }
+function tutupLihat() { lStatus(null); $('lihat').classList.add('hide'); document.body.style.overflow = ''; if (location.hash === '#galeri') gKemasHati(); else renderSaya(); }
+// Saiz paparan tetap (ikut nisbah gambar) supaya thumbnail kabur dan gambar jelas sama besar — tiada "lompat"
+let lDim = null;
+function ukurLihat() {
+  if (!lDim) return;
+  const k = Math.min(innerWidth / lDim[0], (innerHeight - 230) / lDim[1]);
+  $('lImg').style.width = Math.round(lDim[0] * k) + 'px'; $('lImg').style.height = Math.round(lDim[1] * k) + 'px';
+}
+addEventListener('resize', ukurLihat);
+let lMuatT = 0;
+function lStatus(jenis, teks) {
+  const m = $('lMuat');
+  clearTimeout(lMuatT);
+  if (!jenis) { m.classList.add('hide'); return; }
+  m.classList.remove('hide');
+  m.classList.toggle('tengah', jenis === 'tengah' || jenis === 'ralat');
+  m.classList.toggle('ralat', jenis === 'ralat');
+  $('lMuatTeks').textContent = teks;
+  $('lCuba').classList.toggle('hide', jenis !== 'ralat');
+  if (jenis !== 'ralat') lMuatT = setTimeout(() => { $('lMuatTeks').textContent = 'Internet perlahan, masih memuatkan…'; }, 7000);
+}
 async function tunjukLihat() {
   const x = paparan[lIdx]; if (!x) return;
   lZoom = false; $('lImg').style.transform = '';
@@ -1057,29 +1085,50 @@ async function tunjukLihat() {
   $('lHati').classList.toggle('on', hati.has(x.id)); $('lHati').querySelector('span').textContent = hati.has(x.id) ? 'Disimpan' : 'Kegemaran';
   $('lPrev').classList.toggle('hide', lIdx === 0); $('lNext').classList.toggle('hide', lIdx === paparan.length - 1);
   $('lKotak').classList.add('hide');
-  const t = thumbCache.get(x.id); if (t) $('lImg').src = t; else $('lImg').removeAttribute('src');
-  $('lMuat').classList.remove('hide');
-  try {
-    let g = penuhCache.get(x.id);
-    if (!g) {
-      try { g = await api('sederhana', { id: x.id }); }      // versi ringan ~1600px
+  const img = $('lImg');
+  let g = penuhCache.get(x.id);
+  if (!g) {
+    // 1) Terus papar thumbnail (kabur sedikit) — pengguna nampak gambar serta-merta
+    const t = thumbCache.get(x.id);
+    if (t) {
+      img.classList.add('kabur'); img.src = t;
+      try { await img.decode(); lDim = [img.naturalWidth, img.naturalHeight]; ukurLihat(); } catch (e) {}
+      lStatus('pil', 'Memuatkan gambar jelas…');
+    } else {
+      img.removeAttribute('src'); img.classList.remove('kabur'); lDim = null; img.style.width = img.style.height = '';
+      lStatus('tengah', 'Memuatkan gambar…');
+    }
+    // 2) Ambil versi jelas
+    try {
+      try { g = await api('sederhana', { id: x.id }); }
       catch (e) { if (!tiadaTindakan(e)) throw e; g = await api('penuh', { id: x.id }); }    // hanya jika Apps Script lama
       penuhCache.set(x.id, g); if (penuhCache.size > 8) penuhCache.delete(penuhCache.keys().next().value);
+    } catch (e) {
+      if (paparan[lIdx] !== x) return;
+      lStatus('ralat', /internet|Sambungan/i.test(e.message) ? 'Tiada sambungan internet' : 'Gambar gagal dimuatkan');
+      return;
     }
-    if (paparan[lIdx] !== x) return;
-    lSemasa = g; $('lImg').src = g.data;
-    try {
-      const b = JSON.parse(x.box), s = $('lKotak').style;
-      s.left = b[0] * 100 + '%'; s.top = b[1] * 100 + '%'; s.width = b[2] * 100 + '%'; s.height = b[3] * 100 + '%';
-      $('lKotak').classList.remove('hide');
-    } catch (e) {}
-    $('lMuat').classList.add('hide');
-    const seterus = paparan[lIdx + 1];
-    if (seterus && !penuhCache.has(seterus.id)) api('sederhana', { id: seterus.id }).then(g => penuhCache.set(seterus.id, g)).catch(() => {});
-  } catch (e) { $('lMuat').textContent = 'Ralat: ' + e.message; }
+  }
+  if (paparan[lIdx] !== x) return;
+  // 3) Sedia dalam memori dahulu, kemudian tukar dengan lembut (tiada kelipan)
+  const pra = new Image(); pra.src = g.data;
+  try { await pra.decode(); } catch (e) {}
+  if (paparan[lIdx] !== x) return;
+  lDim = [pra.naturalWidth || 4, pra.naturalHeight || 3]; ukurLihat();
+  lSemasa = g; img.src = g.data; img.classList.remove('kabur');
+  lStatus(null);
+  try {
+    const b = JSON.parse(x.box), s = $('lKotak').style;
+    s.left = b[0] * 100 + '%'; s.top = b[1] * 100 + '%'; s.width = b[2] * 100 + '%'; s.height = b[3] * 100 + '%';
+    $('lKotak').classList.remove('hide');
+  } catch (e) {}
+  // Sediakan gambar seterusnya di belakang supaya leret terasa segera
+  const seterus = paparan[lIdx + 1];
+  if (seterus && !penuhCache.has(seterus.id)) api('sederhana', { id: seterus.id }).then(g => { penuhCache.set(seterus.id, g); if (penuhCache.size > 8) penuhCache.delete(penuhCache.keys().next().value); }).catch(() => {});
 }
 const gerak = d => { const n = lIdx + d; if (n >= 0 && n < paparan.length) { lIdx = n; tunjukLihat(); } };
 $('lPrev').onclick = () => gerak(-1);
+$('lCuba').onclick = () => tunjukLihat();
 $('lNext').onclick = () => gerak(1);
 $('lTutup').onclick = tutupLihat;
 let sx = 0, sy = 0;
@@ -1741,7 +1790,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.11.30-13', VERSI_NOTA = 'Muat turun 3x lebih laju, galeri muat awal, upload lebih ringan';
+const VERSI = '2026.12.01-1', VERSI_NOTA = 'Paparan gambar penuh lebih lancar';
 $('versiTeks').textContent = 'Versi ' + VERSI + ' · ' + VERSI_NOTA;
 let versiDitolak = '';
 async function semakVersi(manual) {
