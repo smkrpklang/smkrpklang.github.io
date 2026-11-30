@@ -131,7 +131,6 @@ input[type=range]{flex:1;accent-color:var(--tajuk)}
 .bingkai{position:relative;max-width:100%;max-height:100%}
 .bingkai{overflow:hidden;border-radius:4px}
 .bingkai img{display:block;max-width:100vw;max-height:calc(100vh - 230px);transition:transform .25s,filter .35s ease,opacity .35s ease}
-.bingkai img.kabur{filter:blur(10px) saturate(1.1);transform:scale(1.04)}
 .bingkai .kotak{position:absolute;border:3px solid var(--kuning);border-radius:10px}
 .pentas .nav{position:absolute;top:50%;margin-top:-22px}
 .pentas .kiri{left:8px}.pentas .kanan{right:8px}
@@ -1765,7 +1764,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.12.01-2', VERSI_NOTA = 'Buang butang Muat turun semua';
+const VERSI = '2026.12.01-3', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
 $('versiTeks').textContent = 'Versi ' + VERSI + ' · ' + VERSI_NOTA;
 let versiDitolak = '';
 async function semakVersi(manual) {
