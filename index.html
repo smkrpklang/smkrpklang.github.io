@@ -57,7 +57,10 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--kuning);outline-off
 @media (prefers-reduced-motion:no-preference){.bulat:not(:disabled){animation:nadi 2.4s ease-in-out infinite}}
 @keyframes nadi{50%{box-shadow:0 0 0 22px var(--kuning3),0 18px 40px rgba(19,32,92,.22)}}
 .stats{display:flex;gap:10px;padding:18px 16px 0}
-.stat{flex:1;padding:14px;border-radius:16px;background:var(--kuning2)}
+.stat{flex:1;position:relative;display:block;padding:14px 34px 14px 14px;border-radius:16px;background:var(--kuning2);text-decoration:none;color:inherit;cursor:pointer;transition:transform .12s,box-shadow .2s;-webkit-tap-highlight-color:transparent}
+.stat:hover{box-shadow:0 6px 18px rgba(19,32,92,.12)}
+.stat:active{transform:scale(.97)}
+.stat .anak{position:absolute;right:12px;top:50%;margin-top:-9px;color:var(--tajuk);opacity:.6}
 .stat:nth-child(2){background:var(--stat2)}
 .stat b{display:block;font:800 24px Outfit;color:var(--tajuk)}
 .stat span{font-size:12px;color:var(--kelabu-ink)}
@@ -372,7 +375,7 @@ select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;bord
           <button id="tabLink" role="tab" aria-selected="false">Dari link Google Drive</button>
         </div>
         <div id="panelLaptop">
-        <p class="mut" style="margin:0 0 12px">Pilih gambar dari laptop. Gambar dikecilkan (2048px), diimbas dan disimpan ke Google Drive — terus boleh dicari. <b>Cara paling laju.</b></p>
+        <p class="mut" style="margin:0 0 12px">Pilih gambar dari laptop. Gambar dikecilkan (1600px), diimbas dan disimpan ke Google Drive — terus boleh dicari. <b>Cara paling laju.</b></p>
         <label class="f">Majlis<select id="upMajlis"></select></label>
         <label class="f hide" id="upBaruWrap">Nama majlis baru<input id="upBaru" type="text" placeholder="Contoh: Hari Kantin 2026"></label>
         <div class="row">
@@ -1764,7 +1767,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.12.01-4', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
+const VERSI = '2026.12.01-5', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
 $('versiTeks').textContent = (() => {
   const m = VERSI.match(/^(\d{4})\.(\d{2})\.(\d{2})/);
   const bulan = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
@@ -1845,7 +1848,8 @@ setTimeout(async () => {
   route();
   api('info').then(i => {
     $('hdrKecil').textContent = 'Kenangan ' + i.sekolah;
-    $('stats').innerHTML = `<div class="stat"><b>${Number(i.gambar).toLocaleString()}</b><span>gambar boleh dicari</span></div><div class="stat"><b>${Number(i.majlis)}</b><span>majlis</span></div>`;
+    const anak = '<svg class="anak" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+    $('stats').innerHTML = `<a class="stat" href="#galeri" aria-label="Lihat semua gambar dalam Galeri"><b>${Number(i.gambar).toLocaleString()}</b><span>gambar boleh dicari</span>${anak}</a><a class="stat" href="#galeri" aria-label="Lihat majlis dalam Galeri"><b>${Number(i.majlis)}</b><span>majlis</span>${anak}</a>`;
   }).catch(() => {});
   if (dalamApp) $('appNota').classList.remove('hide');
   $('lblMula').textContent = 'Menyediakan…';
