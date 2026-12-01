@@ -157,7 +157,7 @@ input[type=range]{flex:1;accent-color:var(--tajuk)}
 .ikonT{display:inline-flex;vertical-align:middle;padding:1px 6px;border-radius:6px;background:var(--soft);font-weight:600;font-size:14px}
 ol{margin:6px 0 0;padding-left:22px}li{margin:4px 0}
 label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;margin-bottom:12px}
-select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;border-radius:10px;border:1.5px solid var(--garis-in);font:16px Inter;background:var(--field);color:var(--ink)}
+select,input[type=text],input[type=password],label.f input[type=date]{min-height:46px;padding:0 12px;border-radius:10px;border:1.5px solid var(--garis-in);font:16px Inter;background:var(--field);color:var(--ink)}
 .bar{height:12px;background:var(--soft2);border-radius:6px;overflow:hidden;margin:10px 0}
 .bar div{height:100%;width:0;background:var(--navy);transition:width .2s}
 .astat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 16px 14px}
@@ -172,6 +172,13 @@ select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;bord
 .modal{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center}
 .modal.on{display:flex}
 .modal .sheet{background:var(--card);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom))}
+.lgkU{display:flex;align-items:center;gap:8px;margin:16px 0 10px}
+.lgkU .lgkNo{width:24px;height:24px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font:normal 700 13px Inter;flex:none}
+.lgkU .lgkTl{font:700 15px Inter;color:var(--tajuk)}
+.duaLajur{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:10px}.duaLajur label.f{margin-bottom:0}
+@media (max-width:420px){.duaLajur{grid-template-columns:1fr}}
+.amaran{background:#fff4cf;color:#6b4e00;border:1px solid #f2c935;border-radius:12px;padding:10px 12px;font-weight:700;font-size:14px;margin-bottom:10px;text-align:center}
+.amaran.siap{background:var(--hijau-bg);color:var(--hijau-ink);border-color:transparent}
 .tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--soft);border-radius:12px;padding:4px;margin:12px 0 14px}
 .tabs button{min-height:40px;border:0;border-radius:9px;background:transparent;font:600 14px Inter;color:var(--mut);cursor:pointer}
 .tabs button.on{background:var(--card);color:var(--tajuk);box-shadow:0 1px 3px rgba(0,0,0,.08)}
@@ -369,39 +376,43 @@ select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;bord
         <div class="row"><button id="btnSambung" class="btn kuning kecil">Sambung</button><button id="btnSambungBuang" class="btn alt kecil">Abaikan</button></div>
       </div>
       <div id="imbasCard" class="card hide">
+        <div class="amaran" id="imbasAmaran">⚠ Jangan tutup atau tukar tab sehingga siap</div>
         <h2 id="imbasTajuk">Sedang diimbas</h2>
         <div class="bar"><div id="imbasBar"></div></div>
         <p class="mut" id="imbasTeks"></p>
         <div id="imbasStrip" class="strip" aria-label="Gambar yang baru siap"></div>
-        <p class="nota">Tips supaya laju: guna laptop dengan pengecas, biarkan tab ini di depan (jangan tukar tab), dan guna Wi-Fi yang stabil. Kalau internet terputus, proses berhenti sekejap dan sambung sendiri. Kalau app ditutup, buka semula halaman admin dan tekan Sambung.</p>
+        <p class="nota">Bar hanya bergerak bila tab ini dibuka di depan. Guna pengecas dan Wi-Fi yang stabil. Kalau internet terputus, proses berhenti sekejap dan sambung sendiri. Kalau app ditutup, buka semula halaman admin dan tekan Sambung.</p>
         <button id="btnHenti" class="btn alt kecil">Henti</button>
       </div>
-      <div class="card">
+      <div class="card" id="tambahCard">
         <h2 style="margin-bottom:4px">Tambah gambar</h2>
         <div class="tabs" role="tablist">
-          <button id="tabLaptop" class="on" role="tab" aria-selected="true">Dari laptop</button>
+          <button id="tabLaptop" class="on" role="tab" aria-selected="true">Dari laptop / telefon</button>
           <button id="tabLink" role="tab" aria-selected="false">Dari link Google Drive</button>
         </div>
-        <div id="panelLaptop">
-        <p class="mut" style="margin:0 0 12px">Pilih gambar dari laptop. Gambar dikecilkan (1600px), diimbas dan disimpan ke Google Drive — terus boleh dicari. <b>Cara paling laju.</b></p>
-        <label class="f">Majlis<select id="upMajlis"></select></label>
-        <label class="f hide" id="upBaruWrap">Nama majlis baru<input id="upBaru" type="text" placeholder="Contoh: Hari Kantin 2026"></label>
-        <div class="row">
-          <label class="btn kuning">Pilih gambar<input id="upFail" type="file" accept="image/*" multiple hidden></label>
-          <label class="btn alt">Pilih folder<input id="upFolder" type="file" webkitdirectory multiple hidden></label>
+        <div class="lgkU"><i class="lgkNo">1</i><b class="lgkTl">Majlis</b></div>
+        <label class="f" id="upMajlisWrap">Pilih majlis<select id="upMajlis"></select></label>
+        <div class="duaLajur">
+          <label class="f" id="upBaruWrap">Nama majlis *<input id="upBaru" type="text" placeholder="Contoh: Hari Kantin 2026"></label>
+          <label class="f">Tarikh majlis *<input id="upTarikh" type="date"></label>
         </div>
-        <div id="errUpload" class="err"></div>
-      
+        <div class="lgkU"><i class="lgkNo">2</i><b class="lgkTl" id="langkah2">Gambar</b></div>
+        <div id="panelLaptop">
+          <div class="row">
+            <label class="btn alt">Pilih gambar<input id="upFail" type="file" accept="image/*" multiple hidden></label>
+            <label class="btn alt">Pilih folder<input id="upFolder" type="file" webkitdirectory multiple hidden></label>
+          </div>
+          <p class="mut" id="upDipilih" style="margin:10px 0 0;font-size:14px">Belum ada gambar dipilih.</p>
         </div>
         <div id="panelLink" class="hide">
-        <p class="mut" style="margin:0 0 12px">Untuk gambar yang sudah ada dalam Google Drive. App akan imbas semua gambar dalam folder (termasuk subfolder).</p>
-        <label class="f">Link folder Google Drive<input id="inLink" type="text" placeholder="https://drive.google.com/drive/folders/…"></label>
-        <label class="f">Nama majlis (kosong = guna nama folder)<input id="inNama" type="text" placeholder="Contoh: Hari Sukan 2025"></label>
-        <button id="btnTambah" class="btn penuh">Tambah &amp; mula imbas</button>
-        <div id="errTambah" class="err"></div>
-        <p class="mut" id="akaunNota" style="margin-bottom:0"></p>
-      
+          <label class="f" style="margin:0">Link folder Google Drive<input id="inLink" type="text" placeholder="https://drive.google.com/drive/folders/…"></label>
+          <p class="mut" id="akaunNota" style="margin:8px 0 0;font-size:13px"></p>
         </div>
+        <div class="lgkU"><i class="lgkNo">3</i><b class="lgkTl">Mula</b></div>
+        <button id="btnMulaTambah" class="btn kuning penuh" disabled>Mula</button>
+        <p class="mut" id="mulaNota" style="margin:8px 0 0;font-size:13px;text-align:center"></p>
+        <div id="errUpload" class="err"></div>
+        <div id="errTambah" class="err"></div>
       </div>
       <div class="card">
         <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">Folder majlis</h2><span class="mut" id="admBilFolder" style="font-size:13px"></span></div>
@@ -1496,7 +1507,14 @@ $('jenama').onclick = e => {
 };
 
 /* ---------- Tab tambah gambar ---------- */
+let modTambah = 'laptop', failDipilih = [];
 function tabTambah(t) {
+  modTambah = t;
+  $('upMajlisWrap').classList.toggle('hide', t === 'link');
+  $('langkah2').textContent = t === 'link' ? 'Link folder' : 'Gambar';
+  if (t === 'link') { $('upBaruWrap').classList.remove('hide'); if (!$('upTarikh').value || $('upMajlis').value !== '__baru') $('upTarikh').value = hariIni(); }
+  else pilihMajlis($('upMajlis').value);
+  kemasMula();
   $('tabLaptop').classList.toggle('on', t === 'laptop'); $('tabLink').classList.toggle('on', t === 'link');
   $('tabLaptop').setAttribute('aria-selected', t === 'laptop'); $('tabLink').setAttribute('aria-selected', t === 'link');
   $('panelLaptop').classList.toggle('hide', t !== 'laptop'); $('panelLink').classList.toggle('hide', t !== 'link');
@@ -1599,19 +1617,6 @@ $('admRows').onclick = async e => {
   }
   admMuat();
 };
-$('btnTambah').onclick = async () => {
-  $('errTambah').textContent = '';
-  if (!$('inLink').value.trim()) { $('errTambah').textContent = 'Tampal link folder Google Drive dahulu.'; $('inLink').focus(); return; }
-  const pulih = sibuk($('btnTambah'), 'Menambah folder…');
-  try {
-    const r = await api('tambahFolder', { token, link: $('inLink').value.trim(), nama: $('inNama').value.trim() });
-    $('inLink').value = ''; $('inNama').value = '';
-    toast(r.baru ? '"' + r.nama + '" ditambah. Mula mengimbas…' : '"' + r.nama + '" sudah ada. Menyemak gambar baru…');
-    await admMuat();
-    const f = folders.find(x => x.id === r.id); if (f) imbas(f);
-  } catch (e) { $('errTambah').textContent = e.message; }
-  pulih();
-};
 function sahkan(tajuk, teks) {
   return new Promise(ok => {
     $('sahTajuk').textContent = tajuk; $('sahTeks').textContent = teks; $('sah').classList.add('on');
@@ -1684,6 +1689,37 @@ async function cubaSemula(fn) {
     }
   }
 }
+const TAJUK_ASAL = document.title;
+let audioCtx = null;
+function sediaBunyi() { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {} }
+function bunyiSiap() {
+  try {
+    if (!audioCtx) return;
+    [880, 1320].forEach((hz, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + i * 0.18;
+      o.frequency.value = hz; o.connect(g); g.connect(audioCtx.destination);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      o.start(t); o.stop(t + 0.55);
+    });
+  } catch (e) {}
+}
+function maklumSiap(n) {
+  try {
+    if (!window.Notification || Notification.permission !== 'granted') return;
+    const teks = 'Siap! ' + n + ' gambar boleh dicari.';
+    navigator.serviceWorker && navigator.serviceWorker.ready
+      ? navigator.serviceWorker.ready.then(r => r.showNotification(TAJUK_ASAL, { body: teks, icon: 'icon-192.png' })).catch(() => new Notification(TAJUK_ASAL, { body: teks }))
+      : new Notification(TAJUK_ASAL, { body: teks });
+  } catch (e) {}
+}
+// Tab disorok semasa proses → browser perlahankan kerja. Beritahu admin bila kembali, dan minta semula skrin tak tidur.
+let disorokSemasaProses = false;
+document.addEventListener('visibilitychange', () => {
+  if (!sedangImbas || !stSemasa) return;
+  if (document.visibilityState === 'hidden') { disorokSemasaProses = true; return; }
+  if (disorokSemasaProses) { disorokSemasaProses = false; toast('Proses berhenti sekejap semasa anda tinggalkan tab ini, kini disambung.'); }
+  try { navigator.wakeLock.request('screen').then(k => { if (stSemasa) stSemasa.kunci = k; }).catch(() => {}); } catch (e) {}
+});
 // Kerja tertunda (untuk sambung semula selepas keluar app / tutup tab)
 const KERJA = 'smkrp_kerja_tertunda';
 const tandaKerja = k => simpan(KERJA, k ? { ...k, masa: Date.now() } : null);
@@ -1693,6 +1729,8 @@ function mulaProses(tajuk, jumlah) {
   $('btnHenti').disabled = false; $('btnHenti').textContent = 'Henti';
   $('imbasCard').classList.remove('hide'); $('imbasTajuk').textContent = tajuk;
   $('imbasBar').style.width = '0%'; $('imbasStrip').innerHTML = '';
+  $('imbasAmaran').className = 'amaran'; $('imbasAmaran').textContent = '⚠ Jangan tutup atau tukar tab sehingga siap';
+  kemasMula();
   setTimeout(() => $('imbasCard').scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   const st = { siap: 0, muka: 0, gagal: 0, t0: Date.now(), jumlah, kunci: null, jeda: false };
   stSemasa = st;
@@ -1701,6 +1739,7 @@ function mulaProses(tajuk, jumlah) {
     const baki = st.siap ? Math.round((Date.now() - st.t0) / st.siap * (jumlah - st.siap) / 1000) : 0;
     const purata = st.siap ? ((Date.now() - st.t0) / st.siap / 1000).toFixed(1) : '…';
     $('imbasBar').style.width = (100 * st.siap / jumlah) + '%';
+    document.title = '(' + Math.floor(100 * st.siap / jumlah) + '%) ' + (/upload/.test(tajuk) ? 'Upload…' : 'Mengimbas…');
     if (st.jeda) { $('imbasTeks').textContent = `${st.siap} / ${jumlah} gambar · ⏸ Internet terputus — akan sambung sendiri bila internet kembali…`; return; }
     $('imbasTeks').textContent = `${st.siap} / ${jumlah} gambar · ${st.muka} muka${st.gagal ? ' · ' + st.gagal + ' gagal' : ''} · ${purata} saat/gambar${st.siap ? ' · baki ± ' + (baki >= 60 ? Math.round(baki / 60) + ' min' : baki + ' saat') : ''}`;
   };
@@ -1716,7 +1755,10 @@ async function tamatProses(st) {
   $('btnHenti').disabled = true; $('btnHenti').textContent = 'Selesai';
   try { st.kunci && st.kunci.release(); } catch (e) {}
   sedangImbas = false; stSemasa = null;
-  if (!henti) tandaKerja(null);
+  document.title = TAJUK_ASAL; kemasMula();
+  $('imbasAmaran').className = 'amaran siap';
+  $('imbasAmaran').textContent = henti ? 'Dihentikan' : '✓ Siap! ' + st.siap + ' gambar boleh dicari';
+  if (!henti) { tandaKerja(null); bunyiSiap(); maklumSiap(st.siap); }
   admMuat();
 }
 
@@ -1763,10 +1805,62 @@ function isiPilihanMajlis() {
   const sel = $('upMajlis'), dulu = sel.value;
   sel.innerHTML = folders.map(f => `<option value="${esc(f.id)}">${esc(f.nama)}</option>`).join('') + '<option value="__baru">+ Majlis baru…</option>';
   if (dulu && [...sel.options].some(o => o.value === dulu)) sel.value = dulu;
-  if (!folders.length) sel.value = '__baru';
-  $('upBaruWrap').classList.toggle('hide', sel.value !== '__baru');
+  if (!folders.length || !dulu) sel.value = '__baru';
+  if (modTambah === 'laptop') pilihMajlis(sel.value, dulu === sel.value);
+  kemasMula();
 }
-$('upMajlis').onchange = () => $('upBaruWrap').classList.toggle('hide', $('upMajlis').value !== '__baru');
+const hariIni = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+// Pilih majlis: majlis baru = nama + tarikh hari ini; majlis sedia ada = tunjuk tarikhnya
+function pilihMajlis(id, kekal) {
+  $('upMajlis').value = id;
+  const f = folders.find(x => x.id === id);
+  $('upBaruWrap').classList.toggle('hide', !!f);
+  if (!kekal) $('upTarikh').value = f ? (f.tarikh || '') : hariIni();
+  kemasMula();
+}
+$('upMajlis').onchange = () => pilihMajlis($('upMajlis').value);
+// Butang Mula aktif hanya bila semua langkah lengkap
+function kemasMula() {
+  const baru = modTambah === 'link' || $('upMajlis').value === '__baru';
+  let kurang = '';
+  if (baru && !$('upBaru').value.trim()) kurang = 'Isi nama majlis';
+  else if (!$('upTarikh').value) kurang = 'Pilih tarikh majlis';
+  else if (modTambah === 'laptop' && !failDipilih.length) kurang = 'Pilih gambar atau folder';
+  else if (modTambah === 'link' && !$('inLink').value.trim()) kurang = 'Tampal link folder Google Drive';
+  $('btnMulaTambah').disabled = !!kurang || sedangImbas;
+  $('btnMulaTambah').textContent = modTambah === 'link' ? 'Mula imbas' : (failDipilih.length ? 'Mula upload ' + failDipilih.length + ' gambar' : 'Mula upload');
+  $('mulaNota').textContent = sedangImbas ? 'Tunggu proses semasa selesai dahulu.' : kurang ? 'Langkah belum lengkap: ' + kurang.toLowerCase() + '.' : 'Selepas tekan Mula, biarkan tab ini terbuka sehingga siap.';
+}
+['upBaru', 'upTarikh', 'inLink'].forEach(id => $(id).addEventListener('input', kemasMula));
+function pilihFail(files) {
+  failDipilih = [...files].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
+  $('upDipilih').innerHTML = failDipilih.length ? '<b style="color:var(--hijau-ink)">✓ ' + failDipilih.length + ' gambar dipilih</b>' : (files.length ? 'Tiada fail gambar dalam pilihan tadi.' : 'Belum ada gambar dipilih.');
+  kemasMula();
+}
+// Simpan tarikh majlis jika berubah
+async function simpanTarikh(folderId) {
+  const t = $('upTarikh').value, f = folders.find(x => x.id === folderId);
+  if (!t || (f && f.tarikh === t)) return;
+  try { await api('setTarikh', { token, folderId, tarikh: t }); } catch (e) { console.warn('Tarikh:', e.message); }
+}
+async function mulaTambah() {
+  $('errUpload').textContent = ''; $('errTambah').textContent = '';
+  try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
+  sediaBunyi();
+  if (modTambah === 'laptop') { const fs = failDipilih; await uploadFail(fs); return; }
+  const nama = $('upBaru').value.trim();
+  const pulih = sibuk($('btnMulaTambah'), 'Menambah majlis…');
+  try {
+    const r = await api('tambahFolder', { token, link: $('inLink').value.trim(), nama });
+    if (r.baru) await simpanTarikh(r.id);
+    $('inLink').value = ''; $('upBaru').value = '';
+    toast(r.baru ? '"' + r.nama + '" ditambah. Mula mengimbas…' : 'Folder ini sudah ada sebagai "' + r.nama + '". Menyemak gambar baru…');
+    pulih();
+    await admMuat();
+    const f = folders.find(x => x.id === r.id); if (f) imbas(f);
+  } catch (e) { pulih(); $('errTambah').textContent = e.message; kemasMula(); }
+}
+$('btnMulaTambah').onclick = mulaTambah;
 const keBase64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
 async function uploadFail(files) {
   $('errUpload').textContent = '';
@@ -1780,10 +1874,12 @@ async function uploadFail(files) {
     if (folderId === '__baru' || !folderId) {
       nama = $('upBaru').value.trim();
       if (!nama) { $('errUpload').textContent = 'Taip nama majlis baru dahulu.'; return; }
-      const r = await api('buatMajlis', { token, nama });
-      folderId = r.id; nama = r.nama; $('upBaru').value = '';
-      await admMuat(); $('upMajlis').value = folderId; $('upBaruWrap').classList.add('hide');
-    } else nama = (folders.find(f => f.id === folderId) || {}).nama || '';
+      const pulihM = sibuk($('btnMulaTambah'), 'Mencipta majlis…');
+      try { const r = await api('buatMajlis', { token, nama }); folderId = r.id; nama = r.nama; } finally { pulihM(); }
+      await simpanTarikh(folderId);
+      $('upBaru').value = '';
+      await admMuat(); pilihMajlis(folderId, true);
+    } else { nama = (folders.find(f => f.id === folderId) || {}).nama || ''; await simpanTarikh(folderId); }
   } catch (e) {
     $('errUpload').textContent = tiadaTindakan(e) ? 'Kemas kini Code.gs dahulu untuk guna upload.' : e.message; return;
   }
@@ -1792,6 +1888,7 @@ async function uploadFail(files) {
   const baru = files.filter(f => !siapSet.has(kunciF(f)));
   if (!baru.length) { $('errUpload').textContent = 'Semua gambar ini sudah pernah di-upload ke majlis ini.'; return; }
   // Kesan muka 1 per 1 di laptop; hantar ke Drive di belakang tabir (maks 3 serentak)
+  failDipilih = []; pilihFail([]);
   const st = mulaProses('Sedang upload: ' + nama, baru.length);
   tandaKerja({ jenis: 'laptop', folderId, nama, jumlah: files.length });
   const hantaran = new Set();
@@ -1816,8 +1913,8 @@ async function uploadFail(files) {
   await Promise.all(hantaran);
   await tamatProses(st);
 }
-$('upFail').onchange = e => { uploadFail(e.target.files); e.target.value = ''; };
-$('upFolder').onchange = e => { uploadFail(e.target.files); e.target.value = ''; };
+$('upFail').onchange = e => { pilihFail(e.target.files); e.target.value = ''; };
+$('upFolder').onchange = e => { pilihFail(e.target.files); e.target.value = ''; };
 addEventListener('beforeunload', e => { if (sedangImbas && !henti) { e.preventDefault(); e.returnValue = ''; } });
 $('btnHenti').onclick = () => {
   if (!sedangImbas || henti) return;
@@ -1841,7 +1938,7 @@ function tunjukSambung() {
     const f = folders.find(x => x.id === k.folderId); if (!f) return;
     kad.classList.add('hide');
     if (k.jenis === 'link') imbas(f);
-    else { $('upMajlis').value = f.id; $('upBaruWrap').classList.add('hide'); $('upFail').click(); }
+    else { tabTambah('laptop'); pilihMajlis(f.id); $('tambahCard').scrollIntoView({ behavior: 'smooth' }); $('upFail').click(); }
   };
   $('btnSambungBuang').onclick = () => { tandaKerja(null); kad.classList.add('hide'); };
 }
@@ -1969,7 +2066,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.12.01-15', VERSI_NOTA = 'Bar atas sorok bila scroll';
+const VERSI = '2026.12.01-16', VERSI_NOTA = 'Admin: langkah upload lebih jelas';
 $('tahunKredit').textContent = new Date().getFullYear();
 $('versiTeks').textContent = (() => {
   const m = VERSI.match(/^(\d{4})\.(\d{2})\.(\d{2})/);
