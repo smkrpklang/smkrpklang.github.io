@@ -582,6 +582,7 @@ function route() {
   $('navBawah').classList.toggle('hide', tanpaNav); document.body.classList.toggle('tanpaNav', tanpaNav);
   document.querySelectorAll('nav.bawah a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
   if (v === 'vSaya') renderSaya();
+  if (v === 'vUtama') muatInfo(false);
   if (v === 'vGaleri') bukaGaleriAwam();
   if (v === 'vUtama') renderKadSaya();
   if (v === 'vAdmin') {
@@ -1851,7 +1852,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.12.01-7', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
+const VERSI = '2026.12.01-8', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
 $('tahunKredit').textContent = new Date().getFullYear();
 $('versiTeks').textContent = (() => {
   const m = VERSI.match(/^(\d{4})\.(\d{2})\.(\d{2})/);
@@ -1920,6 +1921,23 @@ $('pSalin').onclick = async () => {
 };
 addEventListener('appinstalled', () => { $('btnPasangAtas').classList.add('hide'); $('kadPasang').classList.add('hide'); });
 
+/* Nombor di halaman utama: dimuat semula bila kembali ke Utama / buka semula app,
+   supaya gambar baru (upload atau link Drive) terus dikira. Galeri juga disegarkan jika jumlah berubah. */
+let infoMasa = 0, infoLepas = null;
+function muatInfo(paksa) {
+  if (!paksa && Date.now() - infoMasa < 15000) return;
+  infoMasa = Date.now();
+  api('info').then(i => {
+    $('hdrKecil').textContent = 'Kenangan ' + i.sekolah;
+    const anak = '<svg class="anak" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+    $('stats').innerHTML = `<a class="stat" href="#galeri" aria-label="Lihat semua gambar dalam Galeri"><b>${Number(i.gambar).toLocaleString()}</b><span>gambar boleh dicari</span>${anak}</a><a class="stat" href="#galeri" aria-label="Lihat majlis dalam Galeri"><b>${Number(i.majlis)}</b><span>majlis</span>${anak}</a>`;
+    const kini = i.gambar + '/' + i.majlis;
+    if (infoLepas !== null && infoLepas !== kini) { gMajlis = null; if (location.hash === '#galeri') gTukar(gPilih); }
+    infoLepas = kini;
+  }).catch(() => { infoMasa = 0; });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !location.hash) muatInfo(false); });
+
 /* ================= MULA ================= */
 // Muat awal halaman pertama Galeri di belakang tabir, supaya tab Galeri terus keluar
 setTimeout(() => { if (!gMajlis && !gAmbilJanji && navigator.onLine) gAmbil().then(() => { if (location.hash === '#galeri') gIsi(); }).catch(() => {}); }, 2500);
@@ -1931,11 +1949,7 @@ setTimeout(async () => {
 }, 15000);
 (async () => {
   route();
-  api('info').then(i => {
-    $('hdrKecil').textContent = 'Kenangan ' + i.sekolah;
-    const anak = '<svg class="anak" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
-    $('stats').innerHTML = `<a class="stat" href="#galeri" aria-label="Lihat semua gambar dalam Galeri"><b>${Number(i.gambar).toLocaleString()}</b><span>gambar boleh dicari</span>${anak}</a><a class="stat" href="#galeri" aria-label="Lihat majlis dalam Galeri"><b>${Number(i.majlis)}</b><span>majlis</span>${anak}</a>`;
-  }).catch(() => {});
+  muatInfo(false);
   if (dalamApp) $('appNota').classList.remove('hide');
   $('lblMula').textContent = 'Menyediakan…';
   const lp = sediaLandmarker(); lp.catch(() => {});      // muat serentak, bukan selepas tekan butang
