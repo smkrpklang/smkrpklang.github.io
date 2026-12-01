@@ -1969,7 +1969,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.12.01-12', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
+const VERSI = '2026.12.01-13', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
 $('tahunKredit').textContent = new Date().getFullYear();
 $('versiTeks').textContent = (() => {
   const m = VERSI.match(/^(\d{4})\.(\d{2})\.(\d{2})/);
@@ -2072,11 +2072,11 @@ setTimeout(async () => {
   // Bila 100%, kamera terus terbuka tanpa menunggu lagi.
   const lbl = t => { $('lblMula').textContent = t; };
   let adaMuat = false;
-  lbl('Menyediakan 0%');
+  lbl('Connecting 0%');
   await muatAwalEnjin(p => { adaMuat = true; lbl('Memuat turun ' + Math.round(p * 0.7) + '%'); });
   const asas = adaMuat ? 70 : 0, julat = 100 - asas;
   let tahapKini = 0;
-  const tahap = f => { tahapKini = Math.max(tahapKini, f); lbl('Menyediakan ' + Math.round(asas + julat * tahapKini) + '%'); };
+  const tahap = f => { tahapKini = Math.max(tahapKini, f); lbl('Connecting ' + Math.round(asas + julat * tahapKini) + '%'); };
   tahap(0.05);
   const lp = sediaLandmarker(); lp.catch(() => {});      // muat serentak, bukan selepas tekan butang
   // Panaskan MediaPipe juga (iPhone ambil masa lama kali pertama) — selepas ini kamera terus sedia
@@ -2090,7 +2090,7 @@ setTimeout(async () => {
     const merangkak = setInterval(() => tahap(Math.min(0.97, tahapKini + 0.01)), 600);   // terus bergerak semasa menunggu
     await Promise.race([lpSedia, new Promise(r => setTimeout(r, 60000))]);
     clearInterval(merangkak);
-    lbl('Menyediakan 100%');
+    lbl('Connecting 100%');
     $('btnMula').disabled = false; lbl('Mula selfie');
   }
   catch (e) { $('lblMula').textContent = 'Gagal dimuat'; $('errUtama').textContent = 'Model muka gagal dimuatkan. Semak internet dan muat semula.'; }
