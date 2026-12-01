@@ -60,6 +60,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--kuning);outline-off
 .stat{flex:1;position:relative;display:block;padding:14px 34px 14px 14px;border-radius:16px;background:var(--kuning2);text-decoration:none;color:inherit;cursor:pointer;transition:transform .12s,box-shadow .2s;-webkit-tap-highlight-color:transparent}
 .stat:hover{box-shadow:0 6px 18px rgba(19,32,92,.12)}
 .stat:active{transform:scale(.97)}
+.kredit{text-align:center;font-size:11px;line-height:1.5;color:var(--mut);opacity:.7;padding:4px 20px 20px;letter-spacing:.01em}
 .stat .anak{position:absolute;right:12px;top:50%;margin-top:-9px;color:var(--tajuk);opacity:.6}
 .stat:nth-child(2){background:var(--stat2)}
 .stat b{display:block;font:800 24px Outfit;color:var(--tajuk)}
@@ -344,6 +345,7 @@ select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;bord
       <button id="btnSemakVersi" class="btn alt kecil">Semak kemas kini</button>
     </div>
     <p style="text-align:center"><a href="#admin" class="mut" style="display:inline-flex;align-items:center;min-height:44px;padding:0 12px">Log masuk admin</a></p>
+    <footer class="kredit">© <span id="tahunKredit">2026</span> SMKRP Memories<br>Dibangunkan oleh <span style="white-space:nowrap">Khairul Ikhwan Bin Idris</span></footer>
   </section>
 
   <!-- ========== ADMIN ========== -->
@@ -1849,7 +1851,8 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.12.01-6', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
+const VERSI = '2026.12.01-7', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
+$('tahunKredit').textContent = new Date().getFullYear();
 $('versiTeks').textContent = (() => {
   const m = VERSI.match(/^(\d{4})\.(\d{2})\.(\d{2})/);
   const bulan = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
