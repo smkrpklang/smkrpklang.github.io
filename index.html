@@ -623,6 +623,24 @@ async function muatModel() {
   ]);
   modelSedia = true;
 }
+// Satu muat turun dikongsi; jika gagal, cubaan seterusnya muat semula
+let modelJanji = null;
+function pastiModel() {
+  if (modelSedia) return Promise.resolve();
+  if (!modelJanji) { modelJanji = muatModel(); modelJanji.catch(() => { modelJanji = null; }); }
+  return modelJanji;
+}
+// Untuk admin: tunggu pengesan muka siap (bukan suruh cuba lagi)
+async function tungguModel(elRalat) {
+  if (modelSedia && faceapi.nets.ssdMobilenetv1.isLoaded) return true;
+  elRalat.textContent = 'Menyediakan pengesan muka… (sekali sahaja, tunggu sebentar)';
+  try {
+    await Promise.race([Promise.all([pastiModel()]).then(() => pastiSsd()), new Promise((_, no) => setTimeout(() => no(new Error('lambat')), 120000))]);
+    elRalat.textContent = ''; return true;
+  } catch (e) {
+    elRalat.textContent = 'Pengesan muka gagal dimuatkan. Semak internet dan tekan sekali lagi.'; return false;
+  }
+}
 const tinyOpt = () => new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
 const ssdOpt = c => new faceapi.SsdMobilenetv1Options({ minConfidence: c });
 function kuantum(desc) {
@@ -1659,7 +1677,8 @@ async function tamatProses(st) {
 // Imbas folder Drive: muat turun 2 gambar ke hadapan, kesan muka 1 per 1, simpan berkelompok
 async function imbas(f) {
   if (sedangImbas) return;
-  if (!modelSedia) { $('errTambah').textContent = 'Model muka masih dimuatkan. Cuba sebentar lagi.'; return; }
+  if (!(await tungguModel($('errTambah')))) return;
+  if (sedangImbas) return;
   $('imbasCard').classList.remove('hide'); $('imbasTajuk').textContent = 'Sedang diimbas: ' + f.nama;
   $('imbasBar').style.width = '0%'; $('imbasStrip').innerHTML = ''; $('imbasTeks').textContent = 'Menyenaraikan gambar dalam folder…';
   let senarai;
@@ -1708,7 +1727,8 @@ async function uploadFail(files) {
   files = [...files].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
   if (!files.length) { $('errUpload').textContent = 'Tiada fail gambar dipilih.'; return; }
   if (sedangImbas) { $('errUpload').textContent = 'Tunggu proses semasa selesai dahulu.'; return; }
-  if (!modelSedia) { $('errUpload').textContent = 'Model muka masih dimuatkan. Cuba sebentar lagi.'; return; }
+  if (!(await tungguModel($('errUpload')))) return;
+  if (sedangImbas) { $('errUpload').textContent = 'Tunggu proses semasa selesai dahulu.'; return; }
   let folderId = $('upMajlis').value, nama = '';
   try {
     if (folderId === '__baru' || !folderId) {
@@ -1903,7 +1923,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.12.01-9', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
+const VERSI = '2026.12.01-10', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
 $('tahunKredit').textContent = new Date().getFullYear();
 $('versiTeks').textContent = (() => {
   const m = VERSI.match(/^(\d{4})\.(\d{2})\.(\d{2})/);
@@ -2005,7 +2025,7 @@ setTimeout(async () => {
   $('lblMula').textContent = 'Menyediakan…';
   const lp = sediaLandmarker(); lp.catch(() => {});      // muat serentak, bukan selepas tekan butang
   try {
-    await Promise.race([muatModel(), new Promise((_, no) => setTimeout(() => no(new Error('lambat')), 90000))]);
+    await Promise.race([pastiModel(), new Promise((_, no) => setTimeout(() => no(new Error('lambat')), 90000))]);
     // "Panaskan" enjin muka sekali supaya imbasan pertama tidak tersekat
     try { const c = document.createElement('canvas'); c.width = c.height = 160; await faceapi.detectSingleFace(c, new faceapi.TinyFaceDetectorOptions({ inputSize: 416 })); await faceapi.detectFaceLandmarks(c); await faceapi.computeFaceDescriptor(c); } catch (e) {}
     $('btnMula').disabled = false; $('lblMula').textContent = 'Mula selfie';
