@@ -807,24 +807,32 @@ const thumbCache = new Map();
 const urlTerus = (id, lebar) => 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(id) + '=w' + lebar;
 const folderAwam = new Map();          // folderId -> true (awam) | false (tidak awam) | Array (sedang diuji: senarai menunggu)
 const tidakAwam = { has: f => folderAwam.get(f) === false };
-// Pasang gambar terus. Folder belum diketahui: uji dengan SATU gambar dahulu, yang lain menunggu keputusan.
+// Pasang gambar terus. Folder belum diketahui: uji dengan gambar UJIAN berasingan (tidak terjejas
+// bila jubin keluar skrin), jubin lain menunggu keputusan.
 function pasangTerus(img, id, folderId, gagal) {
   const st = folderAwam.get(folderId);
   if (st === false) return gagal();
   if (Array.isArray(st)) { st.push([img, id, gagal]); return; }
-  const uji = st === undefined;
-  if (uji) folderAwam.set(folderId, []);
+  if (st === undefined) {
+    const tunggu = [[img, id, gagal]];
+    folderAwam.set(folderId, tunggu);
+    const uji = new Image();
+    uji.onload = () => {
+      folderAwam.set(folderId, true);
+      tunggu.forEach(([i, d, g]) => { if (!i.closest('#gGrid') || gDekat.has(d)) pasangTerus(i, d, folderId, g); });
+    };
+    uji.onerror = () => { folderAwam.set(folderId, false); tunggu.forEach(([, , g]) => g()); };
+    uji.src = urlTerus(id, 320);
+    return;
+  }
+  // Folder diketahui awam
   img.onload = () => {
     img.onload = img.onerror = null;
     img.classList.add('siap'); if (img.parentElement) img.parentElement.classList.add('ada');
     ingatThumb(id, urlTerus(id, 320));
-    if (uji) { const tunggu = folderAwam.get(folderId); folderAwam.set(folderId, true); (tunggu || []).forEach(([i, d, g]) => { if (!i.closest('#gGrid') || gDekat.has(d)) pasangTerus(i, d, folderId, g); }); }
+    if (img.closest('#galeriSemua')) kemasMuat();
   };
-  img.onerror = () => {
-    img.onload = img.onerror = null; img.removeAttribute('src');
-    if (uji) { const tunggu = folderAwam.get(folderId); folderAwam.set(folderId, false); (tunggu || []).forEach(([, , g]) => g()); }
-    gagal();
-  };
+  img.onerror = () => { img.onload = img.onerror = null; img.removeAttribute('src'); gagal(); };
   img.src = urlTerus(id, 320);
 }
 function ingatThumb(id, u) {
@@ -930,8 +938,6 @@ async function pasangThumb() {
     const im = document.querySelector(`#galeriSemua img[data-id="${CSS.escape(x.id)}"]`);
     if (!im) return keSandaran(x.id);
     pasangTerus(im, x.id, kunciFolder(x), () => keSandaran(x.id));
-    const ok = im.onload;
-    if (ok) im.onload = ev => { ok.call(im, ev); kemasMuat(); };
   });
   kemasMuat();
 }
@@ -1068,7 +1074,7 @@ function bantuanIos(f) {
 }
 
 /* ================= PAPARAN PENUH ================= */
-let lIdx = 0, lSemasa = null, lZoom = false;
+let lIdx = 0, lSemasa = null, lZoom = false, lBlobUrl = '';
 const penuhCache = new Map();
 function bukaLihat(i) { lIdx = i; $('lihat').classList.remove('hide'); document.body.style.overflow = 'hidden'; tunjukLihat(); }
 function tutupLihat() { lStatus(null); $('lihat').classList.add('hide'); document.body.style.overflow = ''; if (location.hash === '#galeri') gKemasHati(); else renderSaya(); }
@@ -1101,6 +1107,7 @@ function kotakMuka(x) {
 }
 async function tunjukLihat() {
   const x = paparan[lIdx]; if (!x) return;
+  lSemasa = null;
   lZoom = false; $('lImg').style.transform = '';
   $('lMajlis').textContent = x.majlis; $('lKira').textContent = `${lIdx + 1} daripada ${paparan.length}`;
   $('lHati').classList.toggle('on', hati.has(x.id)); $('lHati').querySelector('span').textContent = hati.has(x.id) ? 'Disimpan' : 'Kegemaran';
@@ -1186,7 +1193,19 @@ $('lMuatTurun').onclick = async () => {
 $('lKongsi').onclick = async () => {
   const x = paparan[lIdx]; if (!x) return;
   try {
-    if (!lSemasa) { toast('Menyediakan gambar…'); const g0 = await ambilBlob(x.id); lSemasa = { nama: g0.nama, data: URL.createObjectURL(g0.blob) }; }
+    if (!lSemasa) {
+      // Fail belum sedia: sediakan dahulu, kemudian minta tekan sekali lagi (telefon perlukan tekanan baru untuk Kongsi)
+      $('lKongsi').disabled = true; toast('Menyediakan gambar…');
+      try {
+        const g0 = await ambilBlob(x.id);
+        if (paparan[lIdx] === x) {
+          if (lBlobUrl) URL.revokeObjectURL(lBlobUrl);
+          lBlobUrl = URL.createObjectURL(g0.blob); lSemasa = { nama: g0.nama, data: lBlobUrl };
+          toast('Gambar sedia. Tekan Kongsi sekali lagi.');
+        }
+      } finally { $('lKongsi').disabled = false; }
+      return;
+    }
     const b = await (await fetch(lSemasa.data)).blob();
     const f = new File([b], lSemasa.nama, { type: b.type });
     if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: 'SMKRP Memories' });
