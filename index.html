@@ -817,6 +817,7 @@ function pasangTerus(img, id, folderId, gagal) {
   img.onload = () => {
     img.onload = img.onerror = null;
     img.classList.add('siap'); if (img.parentElement) img.parentElement.classList.add('ada');
+    ingatThumb(id, urlTerus(id, 320));
     if (uji) { const tunggu = folderAwam.get(folderId); folderAwam.set(folderId, true); (tunggu || []).forEach(([i, d, g]) => { if (!i.closest('#gGrid') || gDekat.has(d)) pasangTerus(i, d, folderId, g); }); }
   };
   img.onerror = () => {
@@ -916,11 +917,23 @@ function tunjukThumb(id, u) {
     im.src = u; im.classList.add('siap'); im.parentElement.classList.add('ada');
   });
 }
+const kunciFolder = x => x.f || ('m:' + (x.majlis || ''));
 async function pasangThumb() {
   const ids = paparan.map(x => x.id);
   await bacaThumbTelefon(ids.filter(id => !thumbCache.has(id)));
   ids.forEach(id => tunjukThumb(id, thumbCache.get(id)));
-  muatThumb(ids.filter(id => !thumbCache.has(id)));
+  // Selebihnya terus dari Drive (satu-satu); yang gagal → Apps Script
+  const sandaran = []; let tSandaran = 0;
+  const keSandaran = id => { sandaran.push(id); clearTimeout(tSandaran); tSandaran = setTimeout(() => muatThumb(sandaran.splice(0)), 150); };
+  paparan.forEach(x => {
+    if (thumbCache.has(x.id)) return;
+    const im = document.querySelector(`#galeriSemua img[data-id="${CSS.escape(x.id)}"]`);
+    if (!im) return keSandaran(x.id);
+    pasangTerus(im, x.id, kunciFolder(x), () => keSandaran(x.id));
+    const ok = im.onload;
+    if (ok) im.onload = ev => { ok.call(im, ev); kemasMuat(); };
+  });
+  kemasMuat();
 }
 let thumbJalan = false, muatTutup = null;
 function kemasMuat() {
@@ -1079,6 +1092,13 @@ function lStatus(jenis, teks) {
   $('lCuba').classList.toggle('hide', jenis !== 'ralat');
   if (jenis !== 'ralat') lMuatT = setTimeout(() => { $('lMuatTeks').textContent = 'Internet perlahan, masih memuatkan…'; }, 7000);
 }
+function kotakMuka(x) {
+  try {
+    const b = JSON.parse(x.box), s = $('lKotak').style;
+    s.left = b[0] * 100 + '%'; s.top = b[1] * 100 + '%'; s.width = b[2] * 100 + '%'; s.height = b[3] * 100 + '%';
+    $('lKotak').classList.remove('hide');
+  } catch (e) {}
+}
 async function tunjukLihat() {
   const x = paparan[lIdx]; if (!x) return;
   lZoom = false; $('lImg').style.transform = '';
@@ -1099,7 +1119,25 @@ async function tunjukLihat() {
       img.removeAttribute('src'); img.classList.remove('kabur'); lDim = null; img.style.width = img.style.height = '';
       lStatus('tengah', 'Memuatkan gambar…');
     }
-    // 2) Ambil versi jelas
+    // 2a) Terus dari Google Drive (laju, tanpa Apps Script)
+    const kf = kunciFolder(x);
+    if (!tidakAwam.has(kf)) {
+      const pra = new Image(); pra.src = urlTerus(x.id, 1600);
+      let ok = false;
+      try { await pra.decode(); ok = pra.naturalWidth > 0; } catch (e) {}
+      if (paparan[lIdx] !== x) return;
+      if (ok) {
+        lDim = [pra.naturalWidth, pra.naturalHeight]; ukurLihat();
+        lSemasa = null; img.src = pra.src; img.classList.remove('kabur'); lStatus(null);
+        kotakMuka(x);
+        // Sediakan fail sebenar di belakang untuk Muat turun / Kongsi
+        api('sederhana', { id: x.id }).then(g => { penuhCache.set(x.id, g); if (penuhCache.size > 8) penuhCache.delete(penuhCache.keys().next().value); if (paparan[lIdx] === x) lSemasa = g; }).catch(() => {});
+        const seterus = paparan[lIdx + 1];
+        if (seterus && !tidakAwam.has(kunciFolder(seterus))) new Image().src = urlTerus(seterus.id, 1600);
+        return;
+      }
+    }
+    // 2b) Sandaran: melalui Apps Script
     try {
       try { g = await api('sederhana', { id: x.id }); }
       catch (e) { if (!tiadaTindakan(e)) throw e; g = await api('penuh', { id: x.id }); }    // hanya jika Apps Script lama
@@ -1118,11 +1156,7 @@ async function tunjukLihat() {
   lDim = [pra.naturalWidth || 4, pra.naturalHeight || 3]; ukurLihat();
   lSemasa = g; img.src = g.data; img.classList.remove('kabur');
   lStatus(null);
-  try {
-    const b = JSON.parse(x.box), s = $('lKotak').style;
-    s.left = b[0] * 100 + '%'; s.top = b[1] * 100 + '%'; s.width = b[2] * 100 + '%'; s.height = b[3] * 100 + '%';
-    $('lKotak').classList.remove('hide');
-  } catch (e) {}
+  kotakMuka(x);
   // Sediakan gambar seterusnya di belakang supaya leret terasa segera
   const seterus = paparan[lIdx + 1];
   if (seterus && !penuhCache.has(seterus.id)) api('sederhana', { id: seterus.id }).then(g => { penuhCache.set(seterus.id, g); if (penuhCache.size > 8) penuhCache.delete(penuhCache.keys().next().value); }).catch(() => {});
@@ -1150,8 +1184,9 @@ $('lMuatTurun').onclick = async () => {
   $('lMuatTurun').disabled = false;
 };
 $('lKongsi').onclick = async () => {
-  if (!lSemasa) return;
+  const x = paparan[lIdx]; if (!x) return;
   try {
+    if (!lSemasa) { toast('Menyediakan gambar…'); const g0 = await ambilBlob(x.id); lSemasa = { nama: g0.nama, data: URL.createObjectURL(g0.blob) }; }
     const b = await (await fetch(lSemasa.data)).blob();
     const f = new File([b], lSemasa.nama, { type: b.type });
     if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: 'SMKRP Memories' });
@@ -1795,7 +1830,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.12.01-5', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
+const VERSI = '2026.12.01-6', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
 $('versiTeks').textContent = (() => {
   const m = VERSI.match(/^(\d{4})\.(\d{2})\.(\d{2})/);
   const bulan = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
