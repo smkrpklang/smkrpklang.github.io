@@ -24,6 +24,7 @@ body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 body.tanpaNav{padding-bottom:0}
 button{font:inherit}
 .topbar{position:sticky;top:0;z-index:5;height:64px;padding:0 16px;padding-top:env(safe-area-inset-top);box-sizing:content-box;display:flex;align-items:center;gap:10px;background:var(--card);border-bottom:1px solid var(--line)}
+.topbar{transition:transform .25s ease}.topbar.sorok{transform:translateY(-100%)}
 .topbar img{width:38px;height:36px;object-fit:contain}
 .jenama{flex:1;display:flex;align-items:center;gap:10px;min-height:44px;text-decoration:none;border-radius:12px;-webkit-tap-highlight-color:transparent}
 .jenama:active{opacity:.7}
@@ -1968,7 +1969,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.12.01-14', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
+const VERSI = '2026.12.01-15', VERSI_NOTA = 'Bar atas sorok bila scroll';
 $('tahunKredit').textContent = new Date().getFullYear();
 $('versiTeks').textContent = (() => {
   const m = VERSI.match(/^(\d{4})\.(\d{2})\.(\d{2})/);
@@ -2095,6 +2096,21 @@ setTimeout(async () => {
   catch (e) { $('lblMula').textContent = 'Gagal dimuat'; $('errUtama').textContent = 'Model muka gagal dimuatkan. Semak internet dan muat semula.'; }
 })();
 }
+
+// Bar atas sorok bila scroll ke bawah, muncul semula bila scroll ke atas
+(function(){
+  const bar = document.querySelector('.topbar'); let akhir = scrollY, jadual = false;
+  addEventListener('scroll', () => {
+    if (jadual) return; jadual = true;
+    requestAnimationFrame(() => {
+      jadual = false; const y = Math.max(0, scrollY), beza = y - akhir;
+      if (y < 80 || beza < -6) bar.classList.remove('sorok');
+      else if (beza > 6) bar.classList.add('sorok');
+      if (Math.abs(beza) > 6) akhir = y;
+    });
+  }, { passive: true });
+  addEventListener('hashchange', () => { bar.classList.remove('sorok'); akhir = scrollY; });
+})();
 </script>
 </body>
 </html>
