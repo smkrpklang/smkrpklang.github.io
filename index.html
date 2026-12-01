@@ -165,7 +165,7 @@ select,input[type=text],input[type=password],label.f input[type=date]{min-height
 .astat b{display:block;font:800 22px Outfit;color:var(--tajuk)}
 .folder{border-top:1px solid var(--line2);padding:12px 0}
 .senaraiFolder{max-height:62vh;overflow-y:auto;overscroll-behavior:contain;padding-right:4px;border-bottom:1px solid var(--line2)}
-.folder .tarikh{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--mut)}
+.folder .tarikh{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px;font-size:13px;color:var(--mut)}.folder .tarikh input{min-height:36px;padding:0 8px;border-radius:8px;border:1.5px solid var(--garis-in);background:var(--field);color:var(--ink);font:14px Inter}
 .folder .tarikh input{font:500 13px Inter;padding:6px 8px;border:1.5px solid var(--garis2);border-radius:8px;background:var(--card);color:var(--tajuk)}
 .chip{padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
 .chip.aktif{background:var(--hijau-bg);color:var(--hijau-ink)}.chip.sembunyi{background:var(--kelabu-bg);color:var(--kelabu-ink)}
@@ -1568,7 +1568,7 @@ async function admMuat() {
   $('admRows').innerHTML = folders.length ? folders.map(f => `<div class="folder">
       <div class="row" style="justify-content:space-between"><b>${esc(f.nama)}</b><span class="chip ${f.status === 'aktif' ? 'aktif' : 'sembunyi'}">${f.status === 'aktif' ? 'Boleh dicari' : 'Disembunyikan'}</span></div>
       <div class="mut">${f.gambar} gambar · ${f.muka} muka</div>
-      <label class="tarikh">Tarikh majlis <input type="date" data-tarikh="1" data-id="${esc(f.id)}" value="${esc(f.tarikh || '')}"></label>
+      <div class="tarikh"><label for="tk_${esc(f.id)}">Tarikh majlis</label> <input id="tk_${esc(f.id)}" type="date" data-tarikh="1" data-id="${esc(f.id)}" data-asal="${esc(f.tarikh || '')}" value="${esc(f.tarikh || '')}"><button class="btn kuning kecil hide" data-act="simpanTarikh" data-id="${esc(f.id)}">Simpan</button></div>
       <div class="row" style="margin-top:8px">
         <button class="btn kecil" data-act="galeri" data-id="${esc(f.id)}">Lihat gambar</button>
         <button class="btn alt kecil" data-act="qr" data-id="${esc(f.id)}">Kod QR</button>
@@ -1582,20 +1582,25 @@ async function admMuat() {
       </div></div>`).join('') : '<p class="mut">Belum ada folder. Tambah link folder di atas.</p>';
   $('admRows').scrollTop = skrolLama;
 }
-$('admRows').addEventListener('change', async e => {
+// Tarikh dalam senarai: tidak disimpan automatik (iPhone isi tarikh hari ini sebaik ditekan). Butang Simpan muncul bila tarikh berubah.
+['input', 'change'].forEach(ev => $('admRows').addEventListener(ev, e => {
   const inp = e.target.closest('input[data-tarikh]'); if (!inp) return;
-  inp.disabled = true;
-  try {
-    await api('setTarikh', { token, folderId: inp.dataset.id, tarikh: inp.value });
-    toast(inp.value ? 'Tarikh majlis disimpan.' : 'Tarikh majlis dipadam.');
-    $('admRows').scrollTop = 0;
-    await admMuat();
-  } catch (err) { toast(tiadaTindakan(err) ? 'Kemas kini Code.gs dahulu.' : 'Gagal: ' + err.message); inp.disabled = false; }
-});
+  const b = inp.parentNode.querySelector('[data-act="simpanTarikh"]');
+  b.classList.toggle('hide', inp.value === inp.dataset.asal);
+}));
 $('admRows').onclick = async e => {
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const f = folders.find(x => x.id === b.dataset.id); if (!f) return;
   const act = b.dataset.act;
+  if (act === 'simpanTarikh') {
+    const inp = $('tk_' + f.id), pulihT = sibuk(b, 'Menyimpan…');
+    try {
+      await api('setTarikh', { token, folderId: f.id, tarikh: inp.value });
+      toast(inp.value ? 'Tarikh majlis disimpan.' : 'Tarikh majlis dipadam.');
+      $('admRows').scrollTop = 0;
+      return admMuat();
+    } catch (err) { pulihT(); return toast(tiadaTindakan(err) ? 'Kemas kini Code.gs dahulu.' : 'Gagal: ' + err.message); }
+  }
   if (act === 'imbas') { if (sedangImbas) return toast('Tunggu proses semasa selesai dahulu.'); toast('Menyemak gambar baru dalam "' + f.nama + '"…'); return imbas(f); }
   if (act === 'galeri') return bukaGaleri(f);
   if (act === 'qr') { const pulihQ = sibuk(b, 'Menjana…'); await bukaQR(f); return pulihQ(); }
@@ -2066,7 +2071,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.12.01-16', VERSI_NOTA = 'Admin: langkah upload lebih jelas';
+const VERSI = '2026.12.01-17', VERSI_NOTA = 'Tarikh majlis: tekan Simpan';
 $('tahunKredit').textContent = new Date().getFullYear();
 $('versiTeks').textContent = (() => {
   const m = VERSI.match(/^(\d{4})\.(\d{2})\.(\d{2})/);
