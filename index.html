@@ -362,12 +362,17 @@ select,input[type=text],input[type=password]{min-height:46px;padding:0 12px;bord
     </div>
     <div id="admPanel" class="hide">
       <div class="astat" id="admStats"></div>
+      <div id="sambungCard" class="card hide" style="border:1.5px solid var(--kuning)">
+        <h2 style="margin-bottom:6px">Proses belum selesai</h2>
+        <p class="mut" id="sambungTeks" style="margin:0 0 12px"></p>
+        <div class="row"><button id="btnSambung" class="btn kuning kecil">Sambung</button><button id="btnSambungBuang" class="btn alt kecil">Abaikan</button></div>
+      </div>
       <div id="imbasCard" class="card hide">
         <h2 id="imbasTajuk">Sedang diimbas</h2>
         <div class="bar"><div id="imbasBar"></div></div>
         <p class="mut" id="imbasTeks"></p>
         <div id="imbasStrip" class="strip" aria-label="Gambar yang baru siap"></div>
-        <p class="nota">Tips supaya laju: guna laptop dengan pengecas, biarkan tab ini di depan (jangan tukar tab), dan guna Wi-Fi yang stabil. Kalau terhenti, ulang semula — gambar yang siap tidak diulang.</p>
+        <p class="nota">Tips supaya laju: guna laptop dengan pengecas, biarkan tab ini di depan (jangan tukar tab), dan guna Wi-Fi yang stabil. Kalau internet terputus, proses berhenti sekejap dan sambung sendiri. Kalau app ditutup, buka semula halaman admin dan tekan Sambung.</p>
         <button id="btnHenti" class="btn alt kecil">Henti</button>
       </div>
       <div class="card">
@@ -1473,6 +1478,7 @@ async function admMuat() {
     .map(s => `<div><b>${s[0]}</b><span class="mut">${s[1]}</span></div>`).join('');
   isiPilihanMajlis();
   muatRuang(false);
+  tunjukSambung();
   api('binaIndeks', { token, jikaPerlu: true }).catch(() => {});
   if (folders.length && folders[0].masa !== undefined) folders.sort((x, y) => y.masa - x.masa);
   $('admBilFolder').textContent = folders.length ? folders.length + ' majlis' : '';
@@ -1597,18 +1603,41 @@ const kecilUrl = c => kecilkan(c, 160).toDataURL('image/jpeg', 0.7);
 const thumbUrl = c => kecilkan(c, 320).toDataURL('image/jpeg', 0.72);
 
 // Antara muka kemajuan bersama untuk imbas & upload
+// Ralat sambungan (bukan ralat gambar): tunggu internet kembali, kemudian cuba semula — tanpa had
+const ralatRangkaian = e => !navigator.onLine || /internet|Sambungan|lambat menjawab|sibuk|Failed to fetch|NetworkError|Load failed/i.test((e && e.message) || '');
+let stSemasa = null;
+async function cubaSemula(fn) {
+  for (let cuba = 0; ; cuba++) {
+    try { const r = await fn(); if (stSemasa && stSemasa.jeda) { stSemasa.jeda = false; stSemasa.kemas(); } return r; }
+    catch (e) {
+      if (!ralatRangkaian(e) || henti) throw e;
+      if (stSemasa) { stSemasa.jeda = true; stSemasa.kemas(); }
+      await new Promise(r => {
+        const t = setTimeout(r, Math.min(30000, 3000 * (cuba + 1)));
+        addEventListener('online', () => { clearTimeout(t); setTimeout(r, 1500); }, { once: true });
+      });
+      if (henti) throw e;
+    }
+  }
+}
+// Kerja tertunda (untuk sambung semula selepas keluar app / tutup tab)
+const KERJA = 'smkrp_kerja_tertunda';
+const tandaKerja = k => simpan(KERJA, k ? { ...k, masa: Date.now() } : null);
+
 function mulaProses(tajuk, jumlah) {
   sedangImbas = true; henti = false;
   $('btnHenti').disabled = false; $('btnHenti').textContent = 'Henti';
   $('imbasCard').classList.remove('hide'); $('imbasTajuk').textContent = tajuk;
   $('imbasBar').style.width = '0%'; $('imbasStrip').innerHTML = '';
   setTimeout(() => $('imbasCard').scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
-  const st = { siap: 0, muka: 0, gagal: 0, t0: Date.now(), jumlah, kunci: null };
+  const st = { siap: 0, muka: 0, gagal: 0, t0: Date.now(), jumlah, kunci: null, jeda: false };
+  stSemasa = st;
   try { navigator.wakeLock.request('screen').then(k => st.kunci = k).catch(() => {}); } catch (e) {}
   st.kemas = () => {
     const baki = st.siap ? Math.round((Date.now() - st.t0) / st.siap * (jumlah - st.siap) / 1000) : 0;
     const purata = st.siap ? ((Date.now() - st.t0) / st.siap / 1000).toFixed(1) : '…';
     $('imbasBar').style.width = (100 * st.siap / jumlah) + '%';
+    if (st.jeda) { $('imbasTeks').textContent = `${st.siap} / ${jumlah} gambar · ⏸ Internet terputus — akan sambung sendiri bila internet kembali…`; return; }
     $('imbasTeks').textContent = `${st.siap} / ${jumlah} gambar · ${st.muka} muka${st.gagal ? ' · ' + st.gagal + ' gagal' : ''} · ${purata} saat/gambar${st.siap ? ' · baki ± ' + (baki >= 60 ? Math.round(baki / 60) + ' min' : baki + ' saat') : ''}`;
   };
   st.kemas();
@@ -1622,7 +1651,8 @@ async function tamatProses(st) {
   if (henti) $('imbasTajuk').textContent = 'Dihentikan';
   $('btnHenti').disabled = true; $('btnHenti').textContent = 'Selesai';
   try { st.kunci && st.kunci.release(); } catch (e) {}
-  sedangImbas = false;
+  sedangImbas = false; stSemasa = null;
+  if (!henti) tandaKerja(null);
   admMuat();
 }
 
@@ -1633,15 +1663,16 @@ async function imbas(f) {
   $('imbasCard').classList.remove('hide'); $('imbasTajuk').textContent = 'Sedang diimbas: ' + f.nama;
   $('imbasBar').style.width = '0%'; $('imbasStrip').innerHTML = ''; $('imbasTeks').textContent = 'Menyenaraikan gambar dalam folder…';
   let senarai;
-  try { senarai = await api('belum', { token, folderId: f.id }); }
+  try { senarai = await cubaSemula(() => api('belum', { token, folderId: f.id })); }
   catch (e) { $('imbasTeks').textContent = 'Ralat: ' + e.message; return; }
   if (!senarai.length) { $('imbasTeks').textContent = 'Tiada gambar baru untuk diimbas.'; return; }
   const st = mulaProses('Sedang diimbas: ' + f.nama, senarai.length);
-  const ambil = g => ambilUntukImbas(g.id).then(muatImej);
+  tandaKerja({ jenis: 'link', folderId: f.id, nama: f.nama });
+  const ambil = g => cubaSemula(() => ambilUntukImbas(g.id)).then(muatImej);
   const depan = [];                                   // gambar yang sedang dimuat turun lebih awal
   for (let k = 0; k < Math.min(2, senarai.length); k++) depan.push(ambil(senarai[k]).catch(e => e));
   let kotak = [], simpanan = Promise.resolve();
-  const hantar = () => { const items = kotak; kotak = []; simpanan = simpanan.then(() => simpanKelompok(f.id, items)).catch(e => { st.gagal += items.length; console.warn(e); }); };
+  const hantar = () => { const items = kotak; kotak = []; simpanan = simpanan.then(() => cubaSemula(() => simpanKelompok(f.id, items))).catch(e => { st.gagal += items.length; console.warn(e); }); };
   for (let k = 0; k < senarai.length && !henti; k++) {
     const g = senarai[k];
     if (k + 2 < senarai.length) depan.push(ambil(senarai[k + 2]).catch(e => e));
@@ -1696,6 +1727,7 @@ async function uploadFail(files) {
   if (!baru.length) { $('errUpload').textContent = 'Semua gambar ini sudah pernah di-upload ke majlis ini.'; return; }
   // Kesan muka 1 per 1 di laptop; hantar ke Drive di belakang tabir (maks 3 serentak)
   const st = mulaProses('Sedang upload: ' + nama, baru.length);
+  tandaKerja({ jenis: 'laptop', folderId, nama, jumlah: files.length });
   const hantaran = new Set();
   for (const file of baru) {
     if (henti) break;
@@ -1706,7 +1738,7 @@ async function uploadFail(files) {
       const faces = await kesanMuka(besar);
       const blob = await new Promise(r => besar.toBlob(r, 'image/jpeg', 0.85));
       const data = await keBase64(blob), pratonton = kecilUrl(besar), thumb = thumbUrl(besar);
-      const kerja = api('uploadGambar', { token, folderId, nama: file.name.replace(/\.[^.]+$/, '') + '.jpg', data, w: besar.width, h: besar.height, faces, thumb })
+      const kerja = cubaSemula(() => api('uploadGambar', { token, folderId, nama: file.name.replace(/\.[^.]+$/, '') + '.jpg', data, w: besar.width, h: besar.height, faces, thumb }))
         .then(() => { st.muka += faces.length; tambahStrip(pratonton, faces.length); siapSet.add(kunciF(file)); simpan(UP_SIAP, [...siapSet].slice(-20000)); })
         .catch(e => { st.gagal++; console.warn(file.name, e); })
         .finally(() => { st.siap++; st.kemas(); hantaran.delete(kerja); });
@@ -1720,6 +1752,7 @@ async function uploadFail(files) {
 }
 $('upFail').onchange = e => { uploadFail(e.target.files); e.target.value = ''; };
 $('upFolder').onchange = e => { uploadFail(e.target.files); e.target.value = ''; };
+addEventListener('beforeunload', e => { if (sedangImbas && !henti) { e.preventDefault(); e.returnValue = ''; } });
 $('btnHenti').onclick = () => {
   if (!sedangImbas || henti) return;
   henti = true;
@@ -1728,6 +1761,24 @@ $('btnHenti').onclick = () => {
   toast('Menghabiskan gambar yang sedang diproses, kemudian berhenti.');
 };
 async function binaIndeks() { try { await api('binaIndeks', { token }); } catch (e) { console.warn('Indeks:', e.message); } }
+
+/* ---------- Sambung proses yang terhenti ---------- */
+function tunjukSambung() {
+  const k = baca(KERJA, null), kad = $('sambungCard');
+  if (!k || sedangImbas || !folders.some(f => f.id === k.folderId) || Date.now() - k.masa > 30 * 864e5) { kad.classList.add('hide'); return; }
+  kad.classList.remove('hide');
+  $('sambungTeks').textContent = k.jenis === 'link'
+    ? `Imbasan "${k.nama}" terhenti (internet terputus atau app ditutup). Tekan Sambung — gambar yang sudah siap tidak diulang.`
+    : `Upload ke "${k.nama}" terhenti. Tekan Sambung dan pilih semula gambar yang sama — gambar yang sudah siap akan dilangkau.`;
+  $('btnSambung').textContent = k.jenis === 'link' ? 'Sambung imbasan' : 'Pilih semula gambar';
+  $('btnSambung').onclick = () => {
+    const f = folders.find(x => x.id === k.folderId); if (!f) return;
+    kad.classList.add('hide');
+    if (k.jenis === 'link') imbas(f);
+    else { $('upMajlis').value = f.id; $('upBaruWrap').classList.add('hide'); $('upFail').click(); }
+  };
+  $('btnSambungBuang').onclick = () => { tandaKerja(null); kad.classList.add('hide'); };
+}
 
 /* ---------- Ruang storan ---------- */
 const saizMesra = b => b >= 1073741824 ? (b / 1073741824).toFixed(b >= 10737418240 ? 0 : 1) + ' GB' : (b / 1048576).toFixed(0) + ' MB';
@@ -1852,7 +1903,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.12.01-8', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
+const VERSI = '2026.12.01-9', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
 $('tahunKredit').textContent = new Date().getFullYear();
 $('versiTeks').textContent = (() => {
   const m = VERSI.match(/^(\d{4})\.(\d{2})\.(\d{2})/);
