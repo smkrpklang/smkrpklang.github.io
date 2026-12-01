@@ -929,7 +929,6 @@ async function cari(b64) {
     saya = { masa: Date.now(), hasil }; simpan('smkrp_saya', saya);
     tapis = (majlisQR && hasil.some(x => x.majlis === majlisQR)) ? majlisQR : 'Semua';
     mencari = false; selesaiCari(); renderSaya();
-    if (hasil.length) jemputPasang();
   } catch (e) {
     mencari = false; selesaiCari();
     $('sayaKosong').classList.remove('hide');
@@ -1969,7 +1968,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.12.01-13', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
+const VERSI = '2026.12.01-14', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
 $('tahunKredit').textContent = new Date().getFullYear();
 $('versiTeks').textContent = (() => {
   const m = VERSI.match(/^(\d{4})\.(\d{2})\.(\d{2})/);
