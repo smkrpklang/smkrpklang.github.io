@@ -663,6 +663,52 @@ function cincin(p, keadaan) {
 }
 const getar = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
 
+/* Muat turun enjin muka kali pertama dengan peratus kemajuan.
+   Fail disimpan dalam telefon (service worker), jadi enjin kemudian dimuat terus dari simpanan. */
+const ENJIN = () => [
+  [FACEAPI_JS, 1333943],
+  [MODEL + 'tiny_face_detector_model-weights_manifest.json', 3219], [MODEL + 'tiny_face_detector_model.bin', 193321],
+  [MODEL + 'face_landmark_68_model-weights_manifest.json', 8485], [MODEL + 'face_landmark_68_model.bin', 356840],
+  [MODEL + 'face_recognition_model-weights_manifest.json', 19615], [MODEL + 'face_recognition_model.bin', 6444032],
+  [`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/vision_bundle.mjs`, 156062],
+  [`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/wasm/vision_wasm_internal.js`, 334128],
+  [`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}/wasm/vision_wasm_internal.wasm`, 14603354],
+  [MP_MODEL, 3758596]
+];
+async function muatAwalEnjin(kemas) {
+  try {
+    if (!('caches' in window) || !('serviceWorker' in navigator)) return;
+    // Pastikan service worker sudah aktif supaya fail disimpan (kali pertama buka)
+    if (!navigator.serviceWorker.controller) await Promise.race([
+      new Promise(r => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true })),
+      new Promise(r => setTimeout(r, 4000))]);
+    if (!navigator.serviceWorker.controller) return;
+    const c = await caches.open('smkrp-model'), senarai = ENJIN();
+    const ada = await Promise.all(senarai.map(([u]) => c.match(u)));
+    const perlu = senarai.filter((x, i) => !ada[i]);
+    if (!perlu.length) return;                                   // semua sudah ada dalam telefon
+    const jumlah = perlu.reduce((a, [, b]) => a + b, 0);
+    let dapat = 0, pLepas = -1;
+    const lapor = () => { const pct = Math.min(99, Math.floor(100 * dapat / jumlah)); if (pct !== pLepas) { pLepas = pct; kemas(pct); } };
+    lapor();
+    let n = 0;
+    const pekerja = async () => {
+      while (n < perlu.length) {
+        const [u, saiz] = perlu[n++];
+        let terima = 0;
+        try {
+          const res = await fetch(u, { mode: 'cors' });
+          if (!res.ok || !res.body) throw new Error('gagal');
+          const rd = res.body.getReader();
+          for (;;) { const { done, value } = await rd.read(); if (done) break; terima += value.length; dapat += Math.min(value.length, Math.max(0, saiz - (terima - value.length))); lapor(); }
+        } catch (e) { /* biar enjin cuba sendiri kemudian */ }
+        dapat += Math.max(0, saiz - terima); lapor();
+      }
+    };
+    await Promise.all([pekerja(), pekerja(), pekerja()]);
+    kemas(100);
+  } catch (e) {}
+}
 function sediaLandmarker() {
   if (landmarker) return Promise.resolve(landmarker);
   if (landmarkerJanji) return landmarkerJanji;
@@ -1923,7 +1969,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.12.01-10', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
+const VERSI = '2026.12.01-11', VERSI_NOTA = 'Gambar terus jelas semasa dimuatkan';
 $('tahunKredit').textContent = new Date().getFullYear();
 $('versiTeks').textContent = (() => {
   const m = VERSI.match(/^(\d{4})\.(\d{2})\.(\d{2})/);
@@ -2023,6 +2069,7 @@ setTimeout(async () => {
   muatInfo(false);
   if (dalamApp) $('appNota').classList.remove('hide');
   $('lblMula').textContent = 'Menyediakan…';
+  await muatAwalEnjin(p => { $('lblMula').textContent = p < 100 ? 'Memuat turun ' + p + '%' : 'Menyediakan…'; });
   const lp = sediaLandmarker(); lp.catch(() => {});      // muat serentak, bukan selepas tekan butang
   try {
     await Promise.race([pastiModel(), new Promise((_, no) => setTimeout(() => no(new Error('lambat')), 90000))]);
