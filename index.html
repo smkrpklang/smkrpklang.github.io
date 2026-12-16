@@ -2071,7 +2071,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 /* ---------- Versi app: semak versi terkini di GitHub ---------- */
 // Tukar VERSI setiap kali app dikemas kini (format: tahun.bulan.hari-n)
-const VERSI = '2026.12.01-17', VERSI_NOTA = 'Tarikh majlis: tekan Simpan';
+const VERSI = '2026.12.17-1', VERSI_NOTA = 'Simpanan enjin muka kekal';
 $('tahunKredit').textContent = new Date().getFullYear();
 $('versiTeks').textContent = (() => {
   const m = VERSI.match(/^(\d{4})\.(\d{2})\.(\d{2})/);
@@ -2166,6 +2166,17 @@ setTimeout(async () => {
     if (k.length > 4000) await Promise.all(k.slice(0, k.length - 3000).map(x => c.delete(x)));
   } catch (e) {}
 }, 15000);
+// Minta telefon simpan fail app secara kekal (supaya enjin muka tidak dipadam bila lama tak buka).
+// Hanya untuk app yang dipasang: browser beri kebenaran tanpa tanya pengguna.
+function mintaSimpanKekal() {
+  try {
+    const dipasang = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    if (dipasang && navigator.storage && navigator.storage.persist)
+      navigator.storage.persisted().then(ada => ada || navigator.storage.persist()).catch(() => {});
+  } catch (e) {}
+}
+mintaSimpanKekal();
+addEventListener('appinstalled', () => setTimeout(mintaSimpanKekal, 1000));
 (async () => {
   route();
   muatInfo(false);
